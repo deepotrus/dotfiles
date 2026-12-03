@@ -21,7 +21,7 @@ alias vivado="vivado -nolog -nojournal"
 alias vim="nvim"
 alias pwdc="pwd | xclip -selection clipboard"
 alias o="xdg-open ."
-alias opia="ssh popo@techdystopia.xyz"
+alias ff="ssh popo@friendsfight.online"
 
 # -------------- FUNCTIONS --------------
 
