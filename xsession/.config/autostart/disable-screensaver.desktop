@@ -1,0 +1,12 @@
+[Desktop Entry]
+Encoding=UTF-8
+Version=0.9.4
+Type=Application
+Name=Disable screensaver
+Comment=No screen blanking or DPMS (bin/disable-screensaver). Delayed so it runs after xfce4-power-manager, which sets its own values at startup
+Exec=sh -c "sleep 5; $HOME/.dotfiles/bin/disable-screensaver"
+OnlyShowIn=XFCE;
+RunHook=0
+StartupNotify=false
+Terminal=false
+Hidden=false
