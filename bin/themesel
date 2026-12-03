@@ -32,7 +32,9 @@
 
 set -uo pipefail
 
-WALLS_DIR="$HOME/.themes/walls"
+# resolved: walls/ may be a symlink (e.g. to ~/Pictures/walls), and pywal names
+# its cached palettes after the real path of the wallpaper
+WALLS_DIR="$(readlink -f "$HOME/.themes/walls")"
 GTK_DIR="$HOME/.themes/pywal-materia-themes"
 ICONS_DIR="$HOME/.icons/pywal-icons"
 WAL_CURRENT="${XDG_CACHE_HOME:-$HOME/.cache}/wal/wal"
@@ -117,7 +119,9 @@ cmd_generate() {
     id="$(theme_id "$wallpaper")"
     [ "$mode" = "light" ] && light="True"
     tmp="$(mktemp -d)"
-    trap 'rm -r "$tmp"' RETURN
+    # a RETURN trap outlives its function: clear it, or it fires again when the
+    # caller returns, where $tmp is unset
+    trap 'rm -r "$tmp"; trap - RETURN' RETURN
 
     # palette (cached by pywal under ~/.cache/wal/schemes, reused by "wal -i")
     # plus the oomox and json exports themegen / telegram-theme read
