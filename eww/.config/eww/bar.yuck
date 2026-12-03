@@ -1,0 +1,175 @@
+; =============================================================================
+; Bar: vertical, 30 px, left edge of the primary monitor (work: DP-0, home: the
+; ultrawide). Reserves its width (struts), so maximised windows stay clear.
+; Width: 34 px (geometry, struts and the popups' x offset below).
+; Started by ~/.dotfiles/bin/eww-start (autostart: eww.desktop).
+; Frosted glass: translucent pywal background (_bar.scss), picom blurs behind it
+; (rule for name = 'Eww - bar' in picom.conf).
+;
+; Top:    start menu (Debian logo), theme picker, workspaces
+; Middle: windows of the current workspace
+; Bottom: tray, volume, bluetooth, network, keyboard layout (click: menu),
+;         analog clock (click: calendar)
+;
+; Click commands that start programs use "setsid -f": eww kills click commands
+; after their timeout (200 ms), the program must not be its child.
+; =============================================================================
+
+(deflisten wm
+  :initial '{"workspaces": [], "windows": []}'
+  "~/.config/eww/scripts/wm.py")
+
+(deflisten kbd :initial '{"current": "US", "layouts": []}'
+  "~/.config/eww/scripts/kbd-layout.py")
+
+(deflisten bt :initial '{"present": false, "powered": false, "connected": []}'
+  "~/.config/eww/scripts/bluetooth.sh")
+
+; path of the analog clock SVG, a new file every minute (scripts/clock.py)
+(deflisten clock_svg :initial ""
+  "~/.config/eww/scripts/clock.py")
+
+(deflisten volume :initial '{"volume": 0, "muted": false}'
+  "~/.config/eww/scripts/volume.sh")
+
+(deflisten net
+  :initial '{"type": "none", "connected": false, "name": "", "ip": "", "signal": 0}'
+  "~/.config/eww/scripts/network.sh")
+
+(defpoll clock_date :interval "10s" "date '+%H:%M  %A %d %B %Y'")
+
+; Start menu: left click apps (rofi theme startmenu.rasi), right click SSH list.
+; -m <primary output name>: rofi's monitor numbers differ from XFCE's, and -m -4
+; (mouse) picked the wrong one; the xrandr name of the primary is reliable.
+; -hover-select + me-*: the entry under the mouse is selected, one click starts it.
+(defwidget bar-launcher []
+  (button :class "launcher"
+          :tooltip "Apps (right click: SSH)"
+          :onclick "setsid -f ~/.dotfiles/bin/rofi-startmenu"
+          :onrightclick "setsid -f ~/.dotfiles/bin/rofi-launch -show remote"
+    (image :path "/usr/share/icons/hicolor/64x64/emblems/emblem-debian.png"
+           :image-width 20 :image-height 20)))
+
+; Theme picker (picker.yuck), also on Super+T
+(defwidget bar-themes []
+  (button :class "themes" :tooltip "Themes"
+          :onclick "~/.config/eww/scripts/picker.sh toggle"
+    "󰏘"))
+
+; Workspaces: current = long accent pill, occupied = dot, empty = faint dot.
+; Click to switch, scroll anywhere on them to cycle.
+(defwidget bar-workspaces []
+  (eventbox :onscroll "xdotool set_desktop --relative $([ {} = up ] && echo -- -1 || echo 1)"
+    (box :class "workspaces" :orientation "v" :space-evenly false :spacing 4
+      (for ws in {wm.workspaces}
+        (button :class "ws ${ws.current ? 'current' : ''} ${ws.occupied ? 'occupied' : ''}"
+                :tooltip "Workspace ${ws.n + 1}"
+                :onclick "wmctrl -s ${ws.n}"
+          (box :class "ws-pill" :halign "center"))))))
+
+; Windows of the current workspace: icon only, title in the tooltip.
+; Click: focus (minimise when already active); middle click: close.
+(defwidget bar-windows []
+  (box :class "windows" :orientation "v" :space-evenly false :spacing 4 :valign "center"
+    (for w in {wm.windows}
+      (button :class "win ${w.active ? 'active' : ''} ${w.minimized ? 'minimized' : ''}"
+              :tooltip {w.title}
+              :onclick {w.active ? "xdotool windowminimize ${w.id}" : "wmctrl -i -a ${w.id}"}
+              :onmiddleclick "wmctrl -i -c ${w.id}"
+        (image :path {w.icon} :image-width 18 :image-height 18)))))
+
+(defwidget bar-tray []
+  (systray :class "tray" :orientation "v" :icon-size 16 :spacing 6 :space-evenly false))
+
+; Keyboard layout: click opens a small menu to pick the layout (window kbdmenu)
+(defwidget bar-kbd []
+  (button :class "kbd" :tooltip "Keyboard layout"
+          :onclick "eww open --toggle kbdmenu"
+    {kbd.current}))
+
+(defwidget kbd-menu []
+  (box :class "popup-box kbd-menu" :orientation "v" :space-evenly false :spacing 2
+    (for l in {kbd.layouts}
+      (button :class "kbd-item ${l.current ? 'current' : ''}"
+              :onclick "~/.config/eww/scripts/kbd-layout.py set ${l.n} && eww close kbdmenu"
+        (box :orientation "h" :space-evenly false :spacing 8
+          (label :class "kbd-item-name" :text {l.name})
+          (label :class "kbd-item-variant" :text {l.variant} :xalign 0))))))
+
+; Volume: scroll changes it, click mutes, right click opens pavucontrol
+(defwidget bar-volume []
+  (eventbox :onscroll "[ {} = up ] && pamixer -i 5 || pamixer -d 5"
+    (button :class "volume ${volume.muted ? 'muted' : ''}"
+            :tooltip "Volume ${volume.volume}%${volume.muted ? ' (muted)' : ''}"
+            :onclick "pamixer -t"
+            :onrightclick "setsid -f pavucontrol"
+      (box :orientation "v" :space-evenly false
+        (label :class "volume-icon"
+               :text {volume.muted ? "󰝟" : volume.volume >= 50 ? "" : volume.volume > 0 ? "" : ""})
+        (label :class "volume-num" :text {volume.volume})))))
+
+; Network: icon by type, name and IP in the tooltip, click opens the editor
+(defwidget bar-network []
+  (button :class "network ${net.connected ? '' : 'off'}"
+          :tooltip {net.connected ? "${net.name}\n${net.ip}${net.type == 'wifi' ? '\nsignal ${net.signal}%' : ''}" : "Disconnected"}
+          :onclick "setsid -f nm-connection-editor"
+    {!net.connected ? "󰲛" : net.type == "wifi" ? "" : "󰈀"}))
+
+; Bluetooth: icon by state, device names in the tooltip, click opens blueman
+(defwidget bar-bluetooth []
+  (button :class "bluetooth ${bt.present && bt.powered ? '' : 'off'} ${arraylength(bt.connected) > 0 ? 'connected' : ''}"
+          :tooltip {!bt.present ? "No Bluetooth adapter" : !bt.powered ? "Bluetooth off" : arraylength(bt.connected) > 0 ? "Connected: ${bt.connected}" : "Bluetooth on"}
+          :onclick "setsid -f blueman-manager"
+    {!bt.present || !bt.powered ? "󰂲" : arraylength(bt.connected) > 0 ? "󰂱" : "󰂯"}))
+
+; Analog clock (scripts/clock.py), time and date in the tooltip, click toggles
+; the calendar
+(defwidget bar-clock []
+  (button :class "clock" :tooltip clock_date
+          :onclick "eww open --toggle calendar"
+    (image :path clock_svg :image-width 24 :image-height 24)))
+
+(defwidget bar []
+  (centerbox :class "bar" :orientation "v"
+    (box :class "bar-top" :orientation "v" :space-evenly false :spacing 10 :valign "start"
+      (bar-launcher)
+      (bar-themes)
+      (bar-workspaces))
+    (bar-windows)
+    (box :class "bar-bottom" :orientation "v" :space-evenly false :spacing 2 :valign "end"
+      (bar-tray)
+      (bar-volume)
+      (bar-bluetooth)
+      (bar-network)
+      (bar-kbd)
+      (bar-clock))))
+
+(defwindow bar
+  :monitor "<primary>"
+  :geometry (geometry :x "0px" :y "0px" :width "34px" :height "100%" :anchor "center left")
+  :stacking "fg"
+  :windowtype "dock"
+  :wm-ignore false
+  :reserve (struts :side "left" :distance "34px")
+  (bar))
+
+; Calendar popup next to the clock (bottom left, right of the bar)
+(defwindow calendar
+  :monitor "<primary>"
+  :geometry (geometry :x "40px" :y "-6px" :width "260px" :anchor "bottom left")
+  :stacking "fg"
+  :windowtype "dialog"
+  :wm-ignore true
+  (box :class "calendar-box"
+    (calendar)))
+
+; Keyboard layout menu next to the layout button. y = distance of the button
+; from the screen bottom, measured; it only depends on the clock below it, not
+; on the number of tray icons.
+(defwindow kbdmenu
+  :monitor "<primary>"
+  :geometry (geometry :x "40px" :y "-9px" :width "180px" :anchor "bottom left")
+  :stacking "fg"
+  :windowtype "dialog"
+  :wm-ignore true
+  (kbd-menu))

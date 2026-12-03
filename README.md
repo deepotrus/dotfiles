@@ -133,6 +133,17 @@ stowed, so shortcuts set in the GUI or with `xfconf-query` land directly in this
 argument (`xfwmctrl move left 32`) changes the step. No per-application corrections are needed:
 every request passes an explicit gravity to xfwm4 (see the comment at the top of the script).
 
+### Bar, theme picker and theme switching: eww
+The XFCE panel is replaced by an eww bar (vertical, left edge of the primary monitor):
+start menu, theme picker, workspaces, windows of the current workspace, tray, volume,
+Bluetooth, network, keyboard layout, analog clock with calendar. The theme picker (palette
+button or Super+T) switches between the generated themes with a crossfade, adds new ones
+from an image and deletes them. Everything about it, including the setup on a new machine,
+is in `eww/.config/eww/README.md`.
+
+From a terminal: `themesel apply <image>` (generates the themes of a new image first),
+`themesel list`, `themesel delete <wallpaper>`, `themesel -h`.
+
 ### Launcher style: rofi
 Frosted glass, matching the skippy-xd labels: a translucent pywal background that picom
 blurs (rule for `class_g = 'Rofi'` in `picom.conf`), one column with 32 px icons and the
@@ -170,20 +181,15 @@ $ pip3 install --index-url https://test.pypi.org/simple/ pywalfox==2.8.0rc1
 $ pywalfox install
 ```
 Then download the add on from firefox and fetch colors.
-### Walogram, aka Pywal for Telegram
-Walogram is the new version of wal-telegram, and is not on github but on codeberg:
-```bash
-$ git clone https://codeberg.org/thirtysix/walogram.git
-$ cd walogram
-$ make install (as root if needed)
-($ make uninstall to remove)
-```
-After you run wal and update colorscheme with pywal, run walogram:
-```bash
-$ walogram
-```
-Open telegram and go to Settings > Chat Settings, click on choose from file, navigate to ~/.cache/walogram/wal.tdesktop-theme. Click on keep changes.
-Now whenever you change your pywal theme, also the telegram colors will change accordingly.
+### Pywal for Telegram: telegram-theme
+`bin/telegram-theme` (code in `telegram-theme/`) replaces
+[walogram](https://codeberg.org/thirtysix/walogram): the same theme file, byte for byte, made
+in Python and cached per wallpaper (~0.25 s the first time, ~0.03 s afterwards, instead of
+~1.2 s). walogram does not need to be installed; its `constants.tdesktop-theme` and licence
+are copied in `telegram-theme/`. `themesel` runs it on every theme switch.
+
+Once per machine, point Telegram at the file: Settings > Chat Settings > choose from file,
+`~/.cache/walogram/wal.tdesktop-theme`, keep changes. Details: `telegram-theme/README.md`.
 
 ### Firefox with Picom
 Let xfce4 handle firefox decorations to avoid having big blurred borders artifacts when activating picom as compositor.

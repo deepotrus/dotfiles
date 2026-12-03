@@ -1,0 +1,8 @@
+#!/bin/bash
+# Run ~/.dotfiles/telegram-theme/main.py from anywhere (themesel, terminal).
+# Telegram Desktop theme from the pywal colours, replaces walogram.
+#
+#   telegram-theme
+#   telegram-theme --help
+
+exec python3 "$(dirname "$(readlink -f "$0")")/../telegram-theme/main.py" "$@"

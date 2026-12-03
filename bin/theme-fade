@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""theme-fade - run a command behind a frozen picture of the screen, then fade.
+
+    theme-fade [--timeout SECONDS] [--] command [args...]
+    theme-fade --spinner [--] command [args...]
+
+1. takes a screenshot of the whole X screen (all monitors)
+2. shows it in a borderless window on top of everything (override-redirect,
+   named "themesel-fade")
+3. runs the command (e.g. "themesel apply --no-fade <wallpaper>"): wallpaper, GTK
+   theme, terminals, eww... all change hidden behind the picture
+4. when the command is done and the desktop has repainted, closes the window:
+   picom's rule for name = 'themesel-fade' fades it out, so the old desktop
+   dissolves into the new one. "Repainted" = the xfdesktop windows (readable
+   under the overlay) changed and then stayed the same for SETTLE_STABLE_MS;
+   at most SETTLE_MAX_MS (e.g. re-applying the same theme changes nothing).
+
+The window is closed after --timeout seconds (default 20) even if the command
+hangs, so the screen is never blocked for long. Exit code = the command's.
+
+--spinner: no picture, only a small spinner in the middle of the primary
+monitor (window "themesel-spinner") while the command runs, for long work such
+as generating a new theme; the desktop stays usable. No time limit.
+"""
+import math
+import os
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkX11", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GdkX11, GLib, Gtk  # noqa: E402
+
+TITLE = "themesel-fade"
+SPINNER_TITLE = "themesel-spinner"
+START_DELAY_MS = 60       # let the window be mapped and painted before the change
+SETTLE_POLL_MS = 25       # after the command: look at the desktop this often,
+SETTLE_STABLE_MS = 100    # fade once it changed and then stayed still this long,
+SETTLE_MAX_MS = 800       # or after this long anyway
+SPINNER_SIZE = 44
+
+
+class Fade:
+    def __init__(self, command, timeout):
+        self.command = command
+        self.exit_code = 0
+
+        root = Gdk.get_default_root_window()
+        self.width, self.height = root.get_width(), root.get_height()
+        self.shot = Gdk.pixbuf_get_from_window(root, 0, 0, self.width, self.height)
+
+        self.window = Gtk.Window(type=Gtk.WindowType.POPUP)
+        self.window.set_title(TITLE)
+        self.window.set_app_paintable(True)
+        self.window.move(0, 0)
+        self.window.set_default_size(self.width, self.height)
+        self.area = Gtk.DrawingArea()
+        self.area.connect("draw", self.draw)
+        self.window.add(self.area)
+        self.window.connect("map-event", self.on_mapped)
+
+        GLib.timeout_add_seconds(timeout, self.quit)
+
+    def draw(self, _widget, cr):
+        Gdk.cairo_set_source_pixbuf(cr, self.shot, 0, 0)
+        cr.paint()
+        return False
+
+    def on_mapped(self, *_args):
+        GLib.timeout_add(START_DELAY_MS, self.start)
+        return False
+
+    def start(self):
+        self.desktops = self.desktop_windows()
+        self.settle_last = self.desktop_hash()   # the desktop before the change
+        try:
+            proc = subprocess.Popen(self.command)
+        except OSError as err:
+            print(f"theme-fade: {err}", file=sys.stderr)
+            self.exit_code = 127
+            self.quit()
+            return False
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, self.on_exit)
+        return False
+
+    def on_exit(self, _pid, status):
+        self.exit_code = os.waitstatus_to_exitcode(status)
+        self.settle_waited = 0
+        self.settle_stable = 0
+        self.settle_changed = False
+        GLib.timeout_add(SETTLE_POLL_MS, self.settle)
+
+    def desktop_windows(self):
+        """xfdesktop's monitor-sized windows (their content, under the overlay)."""
+        display = Gdk.Display.get_default()
+        try:
+            out = subprocess.run(["xdotool", "search", "--class", "xfdesktop"],
+                                 capture_output=True, text=True, timeout=2).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+        wins = []
+        for xid in out.split():
+            try:
+                win = GdkX11.X11Window.foreign_new_for_display(display, int(xid))
+            except (TypeError, ValueError):
+                continue
+            if win is not None and win.get_width() > 200 and win.get_height() > 200:
+                wins.append(win)
+        return wins
+
+    def desktop_hash(self):
+        parts = []
+        for win in self.desktops:
+            pix = Gdk.pixbuf_get_from_window(win, 0, 0, win.get_width(), win.get_height())
+            if pix is not None:
+                small = pix.scale_simple(240, 135, 0)  # GdkPixbuf.InterpType.NEAREST
+                parts.append(hash(small.get_pixels()))
+        return tuple(parts)
+
+    def settle(self):
+        self.settle_waited += SETTLE_POLL_MS
+        now = self.desktop_hash()
+        if now != self.settle_last:
+            self.settle_changed = True
+            self.settle_stable = 0
+            self.settle_last = now
+        else:
+            self.settle_stable += SETTLE_POLL_MS
+        if (self.settle_changed and self.settle_stable >= SETTLE_STABLE_MS) \
+                or self.settle_waited >= SETTLE_MAX_MS:
+            if os.environ.get("THEME_FADE_DEBUG"):
+                print(f"theme-fade: settled after {self.settle_waited} ms "
+                      f"(changed: {self.settle_changed})", file=sys.stderr)
+            self.quit()
+            return False
+        return True
+
+    def quit(self):
+        Gtk.main_quit()
+        return False
+
+    def run(self):
+        self.window.show_all()
+        Gtk.main()
+        # destroying the window starts picom's fade-out
+        self.window.destroy()
+        Gdk.Display.get_default().flush()
+        return self.exit_code
+
+
+class Spinner:
+    """Small spinner on the primary monitor while the command runs."""
+
+    def __init__(self, command):
+        self.command = command
+        self.exit_code = 0
+        self.angle = 0.0
+
+        display = Gdk.Display.get_default()
+        geo = (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
+        self.window = Gtk.Window(type=Gtk.WindowType.POPUP)
+        self.window.set_title(SPINNER_TITLE)
+        visual = self.window.get_screen().get_rgba_visual()
+        if visual is not None:
+            self.window.set_visual(visual)
+        self.window.set_app_paintable(True)
+        self.window.set_default_size(SPINNER_SIZE, SPINNER_SIZE)
+        self.window.move(geo.x + (geo.width - SPINNER_SIZE) // 2,
+                         geo.y + (geo.height - SPINNER_SIZE) // 2)
+        self.window.connect("draw", self.draw)
+
+    def draw(self, _widget, cr):
+        import cairo
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        c = SPINNER_SIZE / 2
+        # dark disc with a rotating light arc
+        cr.set_source_rgba(0, 0, 0, 0.55)
+        cr.arc(c, c, c, 0, 2 * math.pi)
+        cr.fill()
+        cr.set_source_rgba(1, 1, 1, 0.9)
+        cr.set_line_width(3)
+        cr.arc(c, c, c - 9, self.angle, self.angle + 0.8 * math.pi)
+        cr.stroke()
+        return False
+
+    def tick(self):
+        self.angle = (self.angle + 0.35) % (2 * math.pi)
+        self.window.queue_draw()
+        return True
+
+    def on_exit(self, _pid, status):
+        self.exit_code = os.waitstatus_to_exitcode(status)
+        Gtk.main_quit()
+
+    def run(self):
+        try:
+            proc = subprocess.Popen(self.command)
+        except OSError as err:
+            print(f"theme-fade: {err}", file=sys.stderr)
+            return 127
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, self.on_exit)
+        GLib.timeout_add(50, self.tick)
+        self.window.show_all()
+        Gtk.main()
+        self.window.destroy()
+        Gdk.Display.get_default().flush()
+        return self.exit_code
+
+
+def main():
+    args = sys.argv[1:]
+    timeout = 20
+    spinner = False
+    if args[:1] == ["--spinner"]:
+        spinner = True
+        args = args[1:]
+    if args[:1] == ["--timeout"]:
+        timeout = int(args[1])
+        args = args[2:]
+    if args[:1] == ["--"]:
+        args = args[1:]
+    if not args:
+        sys.exit(__doc__)
+
+    if Gdk.Display.get_default() is None:
+        # no X display: just run the command
+        sys.exit(subprocess.call(args))
+
+    if spinner:
+        sys.exit(Spinner(args).run())
+
+    fade = Fade(args, timeout)
+    if fade.shot is None:
+        sys.exit(subprocess.call(args))
+    sys.exit(fade.run())
+
+
+if __name__ == "__main__":
+    main()

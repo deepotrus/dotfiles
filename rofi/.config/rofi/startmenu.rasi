@@ -1,0 +1,41 @@
+/* Start menu: opened by the Debian button at the top of the eww bar
+ * (rofi-launch -show drun -modi drun -theme startmenu -m <primary output>,
+ * the monitor with the bar).
+ * Same frosted glass as the Super+Space launcher (config.rasi), but compact and
+ * attached to the top left, next to the 34 px bar: apps only, no tabs. */
+@import "config.rasi"
+
+window {
+    location:      north west;
+    anchor:        north west;
+    x-offset:      40px;
+    y-offset:      6px;
+    width:         420px;
+    height:        620px;
+    padding:       12px;
+    border-radius: 12px;
+}
+
+mainbox {
+    spacing:  10px;
+    children: [ inputbar, listview ];
+}
+
+inputbar {
+    children: [ entry ];
+    padding:  8px 12px;
+}
+
+listview {
+    lines:   12;
+    spacing: 2px;
+}
+
+element {
+    padding: 6px 10px;
+    spacing: 10px;
+}
+
+element-icon {
+    size: 24px;
+}

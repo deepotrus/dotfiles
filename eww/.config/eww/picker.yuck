@@ -1,0 +1,89 @@
+; =============================================================================
+; Theme picker: grid of wallpapers that have a generated theme, dark/light tabs,
+; palette strip of the wallpaper under the mouse. Click applies it
+; (themesel apply). Filled and opened by scripts/picker.sh (bar button, Super+T).
+; =============================================================================
+
+(defvar picker_mode "dark")
+(defvar picker_rows "[]")
+(defvar picker_palettes "{}")
+(defvar picker_hover "")
+(defvar picker_current "")
+(defvar picker_delete_id "")      ; theme waiting for delete confirmation
+(defvar picker_delete_path "")
+
+(defwidget picker-tab [mode label]
+  (button :class "picker-tab ${picker_mode == mode ? 'active' : ''}"
+          :onclick "~/.config/eww/scripts/picker.sh mode ${mode}"
+    label))
+
+; Hovering a thumbnail shows its palette. There is no reset when the mouse leaves
+; a thumbnail: crossing the gap to the next one would flash the current theme's
+; palette in between. The reset happens when the mouse leaves the whole grid
+; (eww skips "hover lost" when the pointer only moves into a child widget).
+(defwidget picker-thumb [item]
+  (eventbox :onhover "eww update picker_hover='${item.id}'"
+            :cursor "pointer"
+    (button :class "picker-thumb ${item.current ? 'current' : ''} ${picker_delete_id == item.id ? 'deleting' : ''}"
+            :tooltip {item.current ? item.id : "${item.id}  (right click: delete)"}
+            :onclick "~/.config/eww/scripts/picker.sh apply '${item.path}'"
+            :onrightclick {item.current ? "" : "eww update picker_delete_id='${item.id}' picker_delete_path='${item.path}'"}
+      (image :path {item.thumb} :image-width 200 :image-height 112))))
+
+; palette of the hovered wallpaper, otherwise of the current theme
+(defwidget picker-palette [id]
+  (box :class "picker-palette" :orientation "h" :space-evenly false :spacing 6
+    (label :class "picker-palette-id" :xalign 0 :text id)
+    (box :orientation "h" :space-evenly true :hexpand true :spacing 4
+      (for c in {picker_palettes?.[id] ?: []}
+        (box :class "picker-swatch" :style "background-color: ${c};")))
+    (label :class "picker-palette-note" :xalign 1
+           :text {id != "" && arraylength(picker_palettes?.[id] ?: []) == 0 ? "palette not computed yet" : ""})))
+
+(defwidget picker []
+  (box :class "picker" :orientation "v" :space-evenly false :spacing 12
+    (box :class "picker-header" :orientation "h" :space-evenly false :spacing 6
+      (label :class "picker-title" :text "Themes" :xalign 0 :hexpand true)
+      (picker-tab :mode "dark" :label "Dark")
+      (picker-tab :mode "light" :label "Light")
+      (button :class "picker-tab" :tooltip "Add a wallpaper: generates its themes (~30 s)"
+              :onclick "~/.config/eww/scripts/picker.sh add ${picker_mode}"
+        "+ Add")
+      (button :class "picker-close" :tooltip "Close"
+              :onclick "eww close picker"
+        "×"))
+    ; fixed size: 3 rows visible, the rest scrolls (scrollbar on the right)
+    (eventbox :onhoverlost "eww update picker_hover=''"
+      (scroll :class "picker-scroll" :vscroll true :hscroll false
+        (box :class "picker-grid" :orientation "v" :space-evenly false :spacing 10
+             :valign "start"
+          (for row in picker_rows
+            (box :orientation "h" :space-evenly false :spacing 10
+              (for item in row
+                (picker-thumb :item item)))))))
+    ; palette strip, replaced by the delete confirmation (same place, same height)
+    (stack :selected {picker_delete_id != "" ? 1 : 0} :transition "crossfade"
+           :same-size true
+      (picker-palette :id {picker_hover != "" ? picker_hover : picker_current})
+      (picker-confirm))))
+
+; Delete confirmation (right click on a thumbnail), in place of the palette strip
+(defwidget picker-confirm []
+  (box :class "picker-confirm" :orientation "h" :space-evenly false :spacing 8
+      (label :class "picker-confirm-text" :xalign 0 :hexpand true
+             :tooltip "Removes its GTK and icon themes, palette, thumbnail and Telegram cache; the wallpaper goes to the trash."
+             :text "Delete ${picker_delete_id}? Wallpaper goes to the trash.")
+      (button :class "picker-tab picker-delete"
+              :onclick "~/.config/eww/scripts/picker.sh delete ${picker_mode} '${picker_delete_path}'"
+        "Delete")
+      (button :class "picker-tab"
+              :onclick "eww update picker_delete_id='' picker_delete_path=''"
+        "Cancel")))
+
+(defwindow picker
+  :monitor "<primary>"
+  :geometry (geometry :x "0px" :y "0px" :anchor "center")
+  :stacking "overlay"
+  :windowtype "dialog"
+  :wm-ignore true
+  (picker))

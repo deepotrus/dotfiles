@@ -1,86 +1,298 @@
 #!/bin/bash
-# this script assumes you created pywal themes with themix gui
-# and that you have wallpapers in ~/.themes/walls
-# ~/.themes/pywal-materia-theme1
-# ~/.themes/walls/wallpaper1
-# ~/.icons/icons-theme1
-
-MODE="dark"
-# Parse options (supports -l and --light)
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    -l|--light)
-      MODE="light"
-      shift
-      ;;
-    --dark)
-      MODE="dark"
-      shift
-      ;;
-    --) # end of options
-      shift
-      break
-      ;;
-    -*) # unknown short/long option
-      echo "Unknown option: $1" >&2
-      exit 1
-      ;;
-    *) # first non-option is STYLE argument
-      STYLE="$1"
-      shift
-      # preserve other positional args if needed; break if only STYLE expected
-      ;;
-  esac
-done
-
-WAL_FLAGS=()
-if [ "$MODE" = "light" ]; then
-  WAL_FLAGS+=("-l")
-fi
-
-WALLPAPERS_PATH="/home/$USER/.themes/walls/$MODE"
-
-wallpaper=$(sxiv -t -o $WALLPAPERS_PATH | xargs echo)
-WALLPAPER_FILE=$(basename "$wallpaper")
-THEME_ID=$(basename "$WALLPAPER_FILE" | cut -d'-' -f2 | cut -d'.' -f1)
-
-# Take all connected monitors with awk, and use () to convert to bash array
-CONNECTED_MONITORS=($(xrandr | grep ' connected' | awk '{print$1}'))
-
-# XFCE4 expects e.g. monitorDP-0, monitorHDMI-0
-XFCE4_MONITORS=($(for mon in "${CONNECTED_MONITORS[@]}"; do echo "monitor$mon"; done))
-
-# For all monitors apply new background
-for mon in "${XFCE4_MONITORS[@]}"; do
-  xfconf-query -c xfce4-desktop -p /backdrop/screen0/$mon/workspace0/last-image -s ~/.themes/walls/$MODE/$WALLPAPER_FILE
-done
-
-# Change pywal materia theme, assumes themes are stored inside ~/.themes/
-xfconf-query -c xsettings -p /Net/ThemeName -s pywal-materia-themes/$MODE/pywal-materia-$THEME_ID
-
-# Change pywal icons theme
-xfconf-query -c xsettings -p /Net/IconThemeName -s pywal-icons/icons-$THEME_ID
-
-# Change terminal colors
-wal -c
-wal "${WAL_FLAGS[@]}" -i $wallpaper
-
-# Update pdf reader
-zathura-pywal -a 0.8
-
-# Change telegram pywal theme
-walogram
-
-# Update skippy-xd hover label colour to the new pywal accent (color2)
-# (called from this script's own folder, works without PATH set up)
-"$(dirname "$(readlink -f "$0")")/skippy-accent"
-
-# ----- APPENDIX -----
-# Steps used to build this utility
-#xfconf-query --list
-#xfconf-query -c xfce4-desktop --list
+# themesel - switch the desktop theme to a wallpaper and its generated themes.
 #
-echo $wallpaper
-echo $THEME_ID
-#THEME_ID=$1
-#xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitorDP-0/workspace0/last-image -s ~/.themes/pywal-materia-po9yl9/wallhaven-po9yl9.jpg
+# Layout (made with themegen, see themegen/README.md):
+#   ~/.themes/walls/<mode>/wallhaven-<id>.<ext>                 wallpaper
+#   ~/.themes/pywal-materia-themes/<mode>/pywal-materia-<id>/   GTK theme
+#   ~/.icons/pywal-icons/icons-<id>/                             icon theme (optional)
+# <mode> is "dark" or "light", <id> is the wallhaven id (e.g. 216gj6).
+#
+# Usage:
+#   themesel [-l|--light] [--dark]          pick a wallpaper in sxiv, then apply it
+#   themesel apply [--light|--dark] [--no-fade] <file>
+#                                           apply a wallpaper, no UI (eww picker)
+#   themesel generate [--light|--dark] <file>
+#                                           only make the themes of a wallpaper
+#   themesel delete [--light|--dark] <file> remove a theme: GTK and icon themes,
+#                                           palettes, thumbnail, Telegram cache;
+#                                           the wallpaper goes to the trash
+#   themesel list [--light|--dark]          JSON of the wallpapers that have a GTK theme
+#
+# "apply" sets the wallpaper on every monitor, the GTK and icon themes, runs
+# pywal and updates zathura, Telegram (telegram-theme), skippy-xd and eww.
+# Without --light/--dark, "apply" takes the mode from the wallpaper's folder
+# (dark for an image outside ~/.themes/walls).
+#
+# A new image (e.g. ~/Pictures/wallhaven-0p1kdp.jpg) is copied to
+# walls/<mode>/ and its themes are generated first ("generate": pywal palette,
+# themegen GTK + suru icon theme, Telegram theme), without touching the
+# desktop and with a small spinner on screen. Ready wallpapers skip that.
+# The change runs behind a frozen picture of the screen that then fades out
+# (bin/theme-fade, picom rule "themesel-fade"); --no-fade applies it directly.
+
+set -uo pipefail
+
+WALLS_DIR="$HOME/.themes/walls"
+GTK_DIR="$HOME/.themes/pywal-materia-themes"
+ICONS_DIR="$HOME/.icons/pywal-icons"
+WAL_CURRENT="${XDG_CACHE_HOME:-$HOME/.cache}/wal/wal"
+SCHEMES_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/wal/schemes"
+BIN_DIR="$(dirname "$(readlink -f "$0")")"
+EWW="$HOME/.cargo/bin/eww"
+
+die() {
+    echo "themesel: $*" >&2
+    exit 1
+}
+
+# wallhaven-216gj6.jpg -> 216gj6, wallhaven-0p1kdp-inverted.jpg -> 0p1kdp-inverted,
+# other names: the file name without extension
+theme_id() {
+    local name
+    name="$(basename "$1")"
+    name="${name%.*}"
+    echo "${name#wallhaven-}"
+}
+
+# "light" when the file is in walls/light, otherwise "dark"
+mode_of() {
+    case "$(basename "$(dirname "$(readlink -f "$1")")")" in
+        light) echo "light" ;;
+        *)     echo "dark" ;;
+    esac
+}
+
+cmd_list() {
+    local mode="$1" current="" file id
+    [ -r "$WAL_CURRENT" ] && current="$(readlink -f "$(cat "$WAL_CURRENT")")"
+    for file in "$WALLS_DIR/$mode"/*; do
+        [ -f "$file" ] || continue
+        id="$(theme_id "$file")"
+        # only wallpapers whose GTK theme was generated
+        [ -d "$GTK_DIR/$mode/pywal-materia-$id" ] || continue
+        jq -cn --arg id "$id" --arg path "$(readlink -f "$file")" --arg mode "$mode" \
+            --argjson current "$([ "$(readlink -f "$file")" = "$current" ] && echo true || echo false)" \
+            --argjson icons "$([ -d "$ICONS_DIR/icons-$id" ] && echo true || echo false)" \
+            '{id: $id, path: $path, mode: $mode, current: $current, icons: $icons}'
+    done | jq -cs .
+}
+
+# cached pywal palette of a wallpaper, the file "wal -i" reuses: pywal names it
+# <path with / \ | . as _>_<mode>_<backend>_<saturation>_<size>_<version>.json,
+# and the wal command leaves backend and saturation unset ("None").
+scheme_of() {
+    local wallpaper="$1" mode="$2" name
+    name="$(echo "$wallpaper" | sed 's#[/\\|.]#_#g')"
+    ls -t "$SCHEMES_DIR/${name}_${mode}_None_None_"*.json 2> /dev/null | head -1
+}
+
+# Ready = GTK theme and pywal palette exist: applying is then only switching
+is_ready() {
+    local mode="$1" wallpaper="$2"
+    [ -d "$GTK_DIR/$mode/pywal-materia-$(theme_id "$wallpaper")" ] \
+        && [ -n "$(scheme_of "$wallpaper" "$mode")" ]
+}
+
+# Image outside walls/: copy it into walls/<mode>/, print the new path
+import_image() {
+    local mode="$1" image="$2" dest
+    image="$(readlink -f "$image")"
+    case "$image" in
+        "$WALLS_DIR"/*) echo "$image"; return ;;
+    esac
+    dest="$WALLS_DIR/$mode/$(basename "$image")"
+    if [ ! -f "$dest" ]; then
+        mkdir -p "$WALLS_DIR/$mode"
+        cp "$image" "$dest"
+        echo "themesel: copied $image to $dest" >&2
+    fi
+    echo "$dest"
+}
+
+# Make whatever is missing for a wallpaper in walls/: pywal palette, GTK and
+# icon theme (themegen), Telegram theme. The desktop is not changed.
+cmd_generate() {
+    local mode="$1" wallpaper="$2" id tmp light="False" py
+    wallpaper="$(readlink -f "$wallpaper")"
+    id="$(theme_id "$wallpaper")"
+    [ "$mode" = "light" ] && light="True"
+    tmp="$(mktemp -d)"
+    trap 'rm -r "$tmp"' RETURN
+
+    # palette (cached by pywal under ~/.cache/wal/schemes, reused by "wal -i")
+    # plus the oomox and json exports themegen / telegram-theme read
+    py="$(sed -n '1s/^#!//p' "$(command -v wal)")"
+    "$py" - "$wallpaper" "$light" "$tmp" <<'PY' || die "pywal failed for $wallpaper"
+import logging, os, sys
+import pywal
+logging.disable(logging.CRITICAL)
+img, light, out = sys.argv[1], sys.argv[2] == "True", sys.argv[3]
+# backend and saturation None as the wal command: same cache file as "wal -i"
+colors = pywal.colors.get(img, light, None, sat=None)
+pywal.export.color(colors, "colors-oomox", os.path.join(out, "colors-oomox"))
+pywal.export.color(colors, "json", os.path.join(out, "colors.json"))
+PY
+
+    if [ ! -d "$GTK_DIR/$mode/pywal-materia-$id" ] || [ ! -d "$ICONS_DIR/icons-$id" ]; then
+        echo "themesel: generating GTK and icon themes for $id ($mode)" >&2
+        "$BIN_DIR/themegen" --id "$id" --icons suru --input "$tmp/colors-oomox" \
+            $([ "$mode" = "light" ] && echo --light) > "$tmp/themegen.log" 2>&1 \
+            || { tail -5 "$tmp/themegen.log" >&2; die "themegen failed for $id"; }
+    fi
+
+    # Telegram theme into its cache (output thrown away), so the switch copies it
+    "$BIN_DIR/telegram-theme" --colors "$tmp/colors.json" --wallpaper "$wallpaper" \
+        --output "$tmp/telegram.tdesktop-theme" > /dev/null
+    echo "themesel: ready $id ($mode)"
+}
+
+cmd_apply() {
+    local mode="$1" wallpaper="$2" id mon
+    [ -f "$wallpaper" ] || die "no such wallpaper: $wallpaper"
+
+    local fade="no"
+    [ "$FADE" = "yes" ] && [ -n "${DISPLAY:-}" ] && [ -x "$BIN_DIR/theme-fade" ] && fade="yes"
+
+    # New image or missing themes: generate them first, desktop untouched,
+    # with a small spinner (the only case where one is shown)
+    [ -n "$mode" ] || mode="$(mode_of "$wallpaper")"
+    wallpaper="$(import_image "$mode" "$wallpaper")"
+    if ! is_ready "$mode" "$wallpaper"; then
+        if [ "$fade" = "yes" ]; then
+            "$BIN_DIR/theme-fade" --spinner -- "$0" generate "--$mode" "$wallpaper" \
+                || die "could not generate the themes of $wallpaper"
+        else
+            cmd_generate "$mode" "$wallpaper"
+        fi
+    fi
+
+    # Crossfade: run this same command (without fade) under theme-fade's
+    # overlay. What is not visible on the desktop (zathura, skippy, Telegram)
+    # is done after the overlay is gone, so the fade starts as early as possible.
+    # Same wallpaper as now: nothing visible changes, so no overlay
+    [ "$wallpaper" = "$(readlink -f "$(cat "$WAL_CURRENT" 2> /dev/null)")" ] && fade="no"
+    if [ "$fade" = "yes" ]; then
+        local rc=0
+        THEMESEL_AFTER_FADE=1 "$BIN_DIR/theme-fade" -- \
+            "$0" apply --no-fade "--$mode" "$wallpaper" || rc=$?
+        [ "$rc" -eq 0 ] && apply_hidden
+        exit "$rc"
+    fi
+
+    wallpaper="$(readlink -f "$wallpaper")"
+    [ -n "$mode" ] || mode="$(mode_of "$wallpaper")"
+    id="$(theme_id "$wallpaper")"
+    [ -d "$GTK_DIR/$mode/pywal-materia-$id" ] \
+        || die "no GTK theme for $id in $GTK_DIR/$mode (generate it with themegen --id $id)"
+
+    # Wallpaper on every connected monitor (XFCE names them monitor<output>)
+    for mon in $(xrandr | awk '/ connected/ {print $1}'); do
+        xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor$mon/workspace0/last-image" \
+            -s "$wallpaper"
+    done
+
+    # GTK and icon themes (the icon theme only when it was generated)
+    xfconf-query -c xsettings -p /Net/ThemeName -s "pywal-materia-themes/$mode/pywal-materia-$id"
+    if [ -d "$ICONS_DIR/icons-$id" ]; then
+        xfconf-query -c xsettings -p /Net/IconThemeName -s "pywal-icons/icons-$id"
+    fi
+
+    # pywal: terminals, templates (rofi, eww colours, ...). No "wal -c": the
+    # cached palette of this wallpaper (~/.cache/wal/schemes) is reused, the same
+    # one the eww picker shows as preview.
+    # -n: the wallpaper is already set above (xfconf), pywal would set it again
+    local wal_flags=(-n)
+    [ "$mode" = "light" ] && wal_flags+=("-l")
+    wal "${wal_flags[@]}" -i "$wallpaper"
+
+    # zathura, Telegram, skippy (done by the caller after the crossfade, see above)
+    [ -n "${THEMESEL_AFTER_FADE:-}" ] || apply_hidden
+
+    # eww: the styles import the pywal colours. "reload-css" (patched eww, see
+    # eww-build/) restyles the open windows in place; plain "reload" would close
+    # and reopen them all (flicker, notes re-measuring their height). It is the
+    # fallback for an eww built without the patch.
+    if [ -x "$EWW" ] && "$EWW" ping > /dev/null 2>&1; then
+        timeout 15 "$EWW" reload-css > /dev/null 2>&1 \
+            || timeout 15 "$EWW" reload > /dev/null 2>&1 || true
+    fi
+
+    echo "themesel: applied $id ($mode): $wallpaper"
+}
+
+# Remove a theme and everything generated for it. Not the current theme.
+cmd_delete() {
+    local mode="$1" wallpaper="$2" id name f
+    wallpaper="$(readlink -f "$wallpaper")"
+    case "$wallpaper" in
+        "$WALLS_DIR"/*) ;;
+        *) die "not a theme wallpaper (outside $WALLS_DIR): $wallpaper" ;;
+    esac
+    [ "$wallpaper" = "$(readlink -f "$(cat "$WAL_CURRENT" 2> /dev/null)")" ] \
+        && die "$(theme_id "$wallpaper") is the current theme, switch to another one first"
+    id="$(theme_id "$wallpaper")"
+    [ -n "$id" ] || die "no theme id for $wallpaper"
+
+    "$BIN_DIR/telegram-theme" --forget "$wallpaper" > /dev/null
+    rm -f "${XDG_CACHE_HOME:-$HOME/.cache}/themesel/thumbs/$mode-$id.png"
+    name="$(echo "$wallpaper" | sed 's#[/\\|.]#_#g')"
+    for f in "$SCHEMES_DIR/${name}_"*.json; do
+        [ -f "$f" ] && rm -f "$f"
+    done
+    [ -d "$GTK_DIR/$mode/pywal-materia-$id" ] && rm -r "$GTK_DIR/$mode/pywal-materia-$id"
+    [ -d "$ICONS_DIR/icons-$id" ] && rm -r "$ICONS_DIR/icons-$id"
+    gio trash "$wallpaper" || die "could not move $wallpaper to the trash"
+    echo "themesel: deleted $id ($mode), wallpaper moved to the trash"
+}
+
+# Parts of a theme switch that are not visible on the desktop
+apply_hidden() {
+    zathura-pywal -a 0.8 > /dev/null                # pdf reader
+    "$BIN_DIR/telegram-theme" > /dev/null           # Telegram (replaces walogram)
+    "$BIN_DIR/skippy-accent" > /dev/null            # skippy-xd hover label colour
+}
+
+cmd_pick() {
+    local mode="$1" wallpaper
+    # sxiv -o prints the marked files (mark with m, quit with q)
+    wallpaper="$(sxiv -t -o "$WALLS_DIR/$mode" | head -1)"
+    [ -n "$wallpaper" ] || die "no wallpaper selected (mark one with m, then quit with q)"
+    cmd_apply "$mode" "$wallpaper"
+}
+
+# ---- arguments --------------------------------------------------------------
+COMMAND="pick"
+case "${1:-}" in
+    apply|list|generate|delete) COMMAND="$1"; shift ;;
+esac
+
+MODE=""
+FILE=""
+FADE="yes"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -l|--light) MODE="light" ;;
+        --dark)     MODE="dark" ;;
+        --no-fade)  FADE="no" ;;
+        -h|--help)  sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -*)         die "unknown option: $1" ;;
+        *)          FILE="$1" ;;
+    esac
+    shift
+done
+
+case "$COMMAND" in
+    list)  cmd_list "${MODE:-dark}" ;;
+    apply) [ -n "$FILE" ] || die "usage: themesel apply [--light|--dark] <wallpaper>"
+           cmd_apply "$MODE" "$FILE" ;;
+    pick)  cmd_pick "${MODE:-dark}" ;;
+    delete)
+           [ -n "$FILE" ] || die "usage: themesel delete [--light|--dark] <wallpaper>"
+           [ -f "$FILE" ] || die "no such wallpaper: $FILE"
+           cmd_delete "${MODE:-$(mode_of "$FILE")}" "$FILE" ;;
+    generate)
+           [ -n "$FILE" ] || die "usage: themesel generate [--light|--dark] <image>"
+           [ -f "$FILE" ] || die "no such image: $FILE"
+           [ -n "$MODE" ] || MODE="$(mode_of "$FILE")"
+           cmd_generate "$MODE" "$(import_image "$MODE" "$FILE")" ;;
+esac

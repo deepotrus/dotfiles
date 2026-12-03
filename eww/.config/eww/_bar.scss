@@ -1,0 +1,164 @@
+// =============================================================================
+// Bar (34 px): frosted glass like rofi and the skippy labels.
+// Translucent pywal background, picom blurs what is behind it; accent = color2
+// (the same as the skippy hover label and the rofi selection).
+// =============================================================================
+
+$bar-glass:  rgba($background, 0.72);
+$bar-hover:  rgba($foreground, 0.10);
+$bar-accent: $color2;
+$bar-dim:    rgba($foreground, 0.55);
+$bar-faint:  rgba($foreground, 0.25);
+
+// eww adds the window name as a CSS class
+window.bar {
+  background-color: transparent;
+}
+
+.bar {
+  background-color: $bar-glass;
+  border-right: 1px solid rgba($bar-accent, 0.45);
+  color: $foreground;
+  // "Propo": icons centred in their own width (the plain Nerd Font draws them
+  // wider than their cell, so e.g. the ethernet and full-volume icons sat right
+  // of centre)
+  font-family: "JetBrainsMono Nerd Font Propo";
+  font-size: 11px;
+  padding: 6px 0;
+}
+
+// Shared look of the clickable items: full width minus 4 px each side
+.launcher, .themes, .win, .kbd, .volume, .bluetooth, .network, .clock {
+  margin: 0 4px;
+  padding: 3px 0;
+  border-radius: 6px;
+}
+
+.launcher:hover, .themes:hover, .win:hover, .kbd:hover, .volume:hover, .bluetooth:hover, .network:hover, .clock:hover {
+  background-color: $bar-hover;
+}
+
+// ---- workspaces -------------------------------------------------------------
+.ws {
+  padding: 2px 0;
+}
+
+.ws-pill {
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 3px;
+  background-color: $bar-faint;
+}
+
+.ws.occupied .ws-pill {
+  background-color: $bar-dim;
+}
+
+.ws.current .ws-pill {
+  min-height: 20px;
+  background-color: $bar-accent;
+}
+
+.ws:hover .ws-pill {
+  background-color: $foreground;
+}
+
+// ---- windows ----------------------------------------------------------------
+.win.active {
+  background-color: rgba($bar-accent, 0.55);
+}
+
+.win.minimized {
+  opacity: 0.45;
+}
+
+// ---- tray and status --------------------------------------------------------
+.tray {
+  margin: 0 9px;
+}
+
+.kbd {
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.themes {
+  font-size: 15px;
+  color: $bar-accent;
+}
+
+.volume-icon, .network, .bluetooth {
+  font-size: 14px;
+}
+
+.volume-num {
+  font-size: 9px;
+  color: $bar-dim;
+}
+
+.volume.muted, .network.off, .bluetooth.off {
+  color: $bar-dim;
+}
+
+.bluetooth.connected {
+  color: $bar-accent;
+}
+
+// ---- popups (calendar, keyboard layout menu) ----------------------------------
+window.calendar, window.kbdmenu {
+  background-color: transparent;
+}
+
+.calendar-box, .popup-box {
+  background-color: rgba($background, 0.92);
+  border: 1px solid rgba($bar-accent, 0.55);
+  border-radius: 10px;
+  padding: 8px;
+  color: $foreground;
+  font-family: "JetBrainsMono Nerd Font Propo";
+  font-size: 12px;
+}
+
+.kbd-item {
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+.kbd-item:hover {
+  background-color: $bar-hover;
+}
+
+.kbd-item.current {
+  background-color: rgba($bar-accent, 0.55);
+}
+
+.kbd-item-name {
+  font-weight: bold;
+}
+
+.kbd-item-variant {
+  color: $bar-dim;
+}
+
+// ---- calendar ------------------------------------------------------------------
+calendar {
+  padding: 4px;
+}
+
+calendar:selected {
+  background-color: $bar-accent;
+  border-radius: 4px;
+}
+
+calendar.header {
+  color: $bar-accent;
+  font-weight: bold;
+}
+
+calendar.button {
+  color: $bar-dim;
+}
+
+calendar:indeterminate {
+  color: $bar-faint;
+}

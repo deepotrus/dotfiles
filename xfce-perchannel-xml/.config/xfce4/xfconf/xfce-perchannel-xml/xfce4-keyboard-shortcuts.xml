@@ -45,7 +45,7 @@
       <property name="&lt;Primary&gt;&lt;Alt&gt;Delete" type="string" value="xfce4-session-logout"/>
       <property name="&lt;Alt&gt;&lt;Super&gt;s" type="string" value="orca"/>
       <property name="&lt;Primary&gt;&lt;Alt&gt;l" type="string" value="xflock4"/>
-      <property name="&lt;Alt&gt;F1" type="string" value="xfce4-popup-applicationsmenu"/>
+      <property name="&lt;Alt&gt;F1" type="string" value="sh -c &quot;$HOME/.dotfiles/bin/rofi-startmenu&quot;"/>
       <property name="&lt;Super&gt;p" type="string" value="xfce4-display-settings --minimal"/>
       <property name="&lt;Primary&gt;&lt;Shift&gt;Escape" type="string" value="xfce4-taskmanager"/>
       <property name="&lt;Primary&gt;&lt;Alt&gt;Escape" type="string" value="xkill"/>
@@ -70,6 +70,7 @@
       <property name="&lt;Super&gt;c" type="string" value="sh -c &quot;$HOME/.dotfiles/bin/xfwmctrl center&quot;"/>
       <property name="&lt;Super&gt;n" type="string" value="sh -c &quot;$HOME/.dotfiles/bin/xfwmctrl monitor next&quot;"/>
       <property name="&lt;Shift&gt;&lt;Super&gt;s" type="string" value="sh -c &quot;$HOME/.dotfiles/bin/rofi-launch -show remote&quot;"/>
+      <property name="&lt;Super&gt;t" type="string" value="sh -c &quot;$HOME/.config/eww/scripts/picker.sh toggle&quot;"/>
     </property>
   </property>
   <property name="xfwm4" type="empty">

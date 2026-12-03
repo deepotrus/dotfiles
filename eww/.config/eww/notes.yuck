@@ -1,0 +1,44 @@
+; =============================================================================
+; Sticky notes
+; Notes live in ~/.local/share/sticky-notes/*.txt (first line = title).
+; Colors follow pywal (~/.cache/wal/colors.json) live, see scripts/wal-colors.py.
+; =============================================================================
+
+(defpoll notes :interval "2s" :initial "[]"
+  "~/.config/eww/scripts/notes.py list")
+
+(deflisten wal
+  :initial '{"note_bg": "#fff59d", "note_fg": "#333333", "button_bg": "rgba(40, 40, 40, 0.75)", "button_fg": "#f5f5f5"}'
+  "~/.config/eww/scripts/wal-colors.py")
+
+(defwidget note-card [note]
+  (box :class "note" :orientation "v" :space-evenly false
+       :style "background-color: ${wal.note_bg}; color: ${wal.note_fg};"
+    (box :class "note-header" :orientation "h" :space-evenly false
+      (label :class "note-title" :text {note.title}
+             :xalign 0 :hexpand true :wrap true)
+      (button :class "note-delete" :tooltip "Move to trash"
+              :style "color: ${wal.note_fg};"
+              :onclick "~/.config/eww/scripts/notes.py delete '${note.path}'"
+        "×"))
+    (eventbox :cursor "pointer"
+              :onclick "~/.config/eww/scripts/notes.py edit '${note.path}'"
+      (label :class "note-body" :text {note.body}
+             :xalign 0 :yalign 0 :wrap true))))
+
+(defwidget notes-board []
+  (box :class "board" :orientation "v" :space-evenly false :spacing 12
+    (button :class "new-note"
+            :style "background-color: ${wal.button_bg}; color: ${wal.button_fg};"
+            :onclick "~/.config/eww/scripts/notes.py new"
+      "+ New note")
+    (for note in notes
+      (note-card :note note))))
+
+(defwindow notes
+  :monitor 0
+  :geometry (geometry :x "-20px" :y "60px" :width "260px" :anchor "top right")
+  :stacking "bg"
+  :windowtype "desktop"
+  :wm-ignore false
+  (notes-board))

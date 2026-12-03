@@ -1,0 +1,67 @@
+#!/bin/bash
+# xfce-panel-off - retire xfce4-panel in favour of the eww bar (per machine).
+#
+#   xfce-panel-off           remove the panel from the session and quit it
+#   xfce-panel-off --undo    put it back in the session and start it
+#
+# No session is saved on logout here (~/.cache/sessions has no
+# xfce4-session-* file), so every login starts the clients of the "Failsafe"
+# session (xfconf channel xfce4-session, not tracked in the dotfiles). This
+# rewrites that list without xfce4-panel:
+#   xfwm4 (15), xfsettingsd (20), Thunar --daemon (30), xfdesktop (35)
+# --undo writes the original list back (xfce4-panel at priority 25).
+#
+# The tray: eww's systray queues for org.kde.StatusNotifierWatcher and takes it
+# over when the panel's systray plugin quits; tray apps (Telegram) re-register
+# with it. The panel's own settings (channel xfce4-panel) are left as they are.
+
+set -euo pipefail
+
+S=/sessions/Failsafe
+
+set_client() {
+    local n="$1" priority="$2"
+    shift 2
+    local cmd=()
+    for arg in "$@"; do
+        cmd+=(-t string -s "$arg")
+    done
+    xfconf-query -c xfce4-session -p "$S/Client${n}_Command" -n --force-array "${cmd[@]}"
+    xfconf-query -c xfce4-session -p "$S/Client${n}_PerScreen" -n -t bool -s false
+    xfconf-query -c xfce4-session -p "$S/Client${n}_Priority" -n -t int -s "$priority"
+}
+
+case "${1:-}" in
+    "")
+        set_client 0 15 xfwm4
+        set_client 1 20 xfsettingsd
+        set_client 2 30 Thunar --daemon
+        set_client 3 35 xfdesktop
+        xfconf-query -c xfce4-session -p "$S/Count" -n -t int -s 4
+        for prop in Command PerScreen Priority; do
+            xfconf-query -c xfce4-session -p "$S/Client4_$prop" -r 2> /dev/null || true
+        done
+        echo "xfce-panel-off: xfce4-panel removed from the Failsafe session"
+        if pgrep -x xfce4-panel > /dev/null; then
+            xfce4-panel --quit
+            echo "xfce-panel-off: xfce4-panel quit"
+        fi
+        ;;
+    --undo)
+        set_client 0 15 xfwm4
+        set_client 1 20 xfsettingsd
+        set_client 2 25 xfce4-panel
+        set_client 3 30 Thunar --daemon
+        set_client 4 35 xfdesktop
+        xfconf-query -c xfce4-session -p "$S/Count" -n -t int -s 5
+        echo "xfce-panel-off: xfce4-panel back in the Failsafe session"
+        pgrep -x xfce4-panel > /dev/null || { setsid -f xfce4-panel > /dev/null 2>&1; echo "xfce-panel-off: xfce4-panel started"; }
+        ;;
+    -h|--help)
+        sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
+        ;;
+    *)
+        echo "usage: xfce-panel-off [--undo]" >&2
+        exit 2
+        ;;
+esac

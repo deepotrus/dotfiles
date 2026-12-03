@@ -1,0 +1,122 @@
+// =============================================================================
+// Theme picker: frosted glass like the bar and rofi (picom rule for
+// name = 'Eww - picker': blur, corner-radius = border-radius below).
+// =============================================================================
+
+window.picker {
+  background-color: transparent;
+}
+
+.picker {
+  background-color: rgba($background, 0.78);
+  border: 1px solid rgba($color2, 0.55);
+  border-radius: 14px;
+  padding: 16px;
+  color: $foreground;
+  font-family: "JetBrainsMono Nerd Font Propo";
+  font-size: 13px;
+}
+
+.picker-title {
+  font-weight: bold;
+  font-size: 15px;
+  color: $color2;
+}
+
+.picker-tab, .picker-close {
+  padding: 4px 12px;
+  border-radius: 8px;
+  background-color: rgba($foreground, 0.08);
+  color: rgba($foreground, 0.6);
+}
+
+.picker-tab:hover, .picker-close:hover {
+  background-color: rgba($foreground, 0.16);
+}
+
+.picker-tab.active {
+  background-color: rgba($color2, 0.85);
+  color: $foreground;
+}
+
+.picker-close {
+  padding: 4px 10px;
+}
+
+// thumbnails: 3 px frame, accent for the current theme
+.picker-thumb {
+  padding: 3px;
+  border-radius: 8px;
+  background-color: rgba($foreground, 0.06);
+}
+
+.picker-thumb:hover {
+  background-color: rgba($foreground, 0.45);
+}
+
+.picker-thumb.current {
+  background-color: $color2;
+}
+
+// thumbnail waiting for delete confirmation
+.picker-thumb.deleting {
+  background-color: $color1;
+}
+
+.picker-confirm {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: rgba($color1, 0.25);
+}
+
+.picker-confirm-text {
+  font-size: 12px;
+}
+
+.picker-tab.picker-delete {
+  background-color: rgba($color1, 0.85);
+  color: $foreground;
+}
+
+.picker-palette {
+  min-height: 34px;
+}
+
+// Grid viewport: 3 columns x 3 rows of 206x118 thumbnails (200x112 + 3 px frame),
+// 10 px spacing, plus room for the scrollbar. Fixed, so the picker never resizes.
+.picker-scroll {
+  min-width: 656px;   // 3*206 + 2*10 + 18 (scrollbar)
+  min-height: 374px;  // 3*118 + 2*10
+}
+
+.picker-scroll scrollbar {
+  background-color: transparent;
+  margin-left: 6px;
+}
+
+.picker-scroll scrollbar slider {
+  min-width: 6px;
+  min-height: 40px;
+  border-radius: 3px;
+  background-color: rgba($foreground, 0.25);
+}
+
+.picker-scroll scrollbar slider:hover,
+.picker-scroll scrollbar slider:active {
+  background-color: $color2;
+}
+
+.picker-palette-id {
+  min-width: 70px;
+  color: rgba($foreground, 0.6);
+}
+
+.picker-swatch {
+  min-height: 18px;
+  border-radius: 4px;
+}
+
+.picker-palette-note {
+  color: rgba($foreground, 0.45);
+  font-size: 11px;
+}

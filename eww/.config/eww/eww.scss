@@ -1,0 +1,71 @@
+// pywal colors ($background, $foreground, $color0..15): wal.scss is a per-machine
+// link to ~/.cache/wal/colors.scss, created by ~/.dotfiles/bin/eww-bar (git-ignored).
+// themesel runs "eww reload" after a theme change to pick up the new values.
+@import "wal";
+
+* {
+  all: unset; // Unsets everything so you can style everything from scratch
+}
+
+// Tooltips and the tray icons' right-click menus are GTK windows of the eww
+// process: the reset above leaves them transparent (and picom blurs behind
+// them), so they get a solid background here.
+tooltip {
+  background-color: rgba($background, 0.96);
+  border: 1px solid rgba($color2, 0.55);
+  border-radius: 6px;
+  padding: 4px 8px;
+  color: $foreground;
+  font-family: "JetBrainsMono Nerd Font Propo";
+  font-size: 12px;
+}
+
+menu {
+  background-color: rgba($background, 0.97);
+  border: 1px solid rgba($color2, 0.55);
+  border-radius: 6px;
+  padding: 4px;
+  color: $foreground;
+  font-family: "JetBrainsMono Nerd Font Propo";
+  font-size: 12px;
+}
+
+menuitem {
+  padding: 5px 12px;
+  border-radius: 4px;
+}
+
+menuitem:hover {
+  background-color: rgba($color2, 0.55);
+}
+
+menuitem:disabled {
+  color: rgba($foreground, 0.4);
+}
+
+menu separator {
+  min-height: 1px;
+  margin: 4px 6px;
+  background-color: rgba($foreground, 0.15);
+}
+
+menuitem check, menuitem radio {
+  min-width: 12px;
+  min-height: 12px;
+  margin-right: 6px;
+  border: 1px solid rgba($foreground, 0.5);
+  border-radius: 3px;
+}
+
+menuitem check:checked, menuitem radio:checked {
+  background-color: $color2;
+}
+
+menuitem arrow {
+  min-width: 12px;
+  -gtk-icon-source: -gtk-icontheme("pan-end-symbolic");
+}
+
+@import "notes";
+@import "bar";
+@import "picker";

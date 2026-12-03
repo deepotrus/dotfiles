@@ -1,0 +1,46 @@
+#!/bin/bash
+# Start eww with the windows of ~/.config/eww (stow package "eww").
+# Used by the autostart entry eww.desktop; also fine to run by hand.
+#
+# eww.scss imports "wal": a per-machine link ~/.config/eww/wal.scss ->
+# ~/.cache/wal/colors.scss (pywal colours, git-ignored). It is created here
+# when missing, otherwise the styles do not compile and no window shows.
+#
+# Usage:
+#   eww-start              open notes and bar
+#   eww-start bar          open only the given windows
+
+set -euo pipefail
+
+EWW="$HOME/.cargo/bin/eww"
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/eww"
+WAL_SCSS="${XDG_CACHE_HOME:-$HOME/.cache}/wal/colors.scss"
+
+# -e is false for a dangling link too, so a broken link is recreated
+if [ ! -e "$CONF_DIR/wal.scss" ]; then
+    if [ ! -f "$WAL_SCSS" ]; then
+        echo "eww-start: $WAL_SCSS missing, run wal (themesel) first" >&2
+        exit 1
+    fi
+    ln -sfn "$WAL_SCSS" "$CONF_DIR/wal.scss"
+    echo "eww-start: linked $CONF_DIR/wal.scss -> $WAL_SCSS"
+fi
+
+if [ $# -eq 0 ]; then
+    set -- notes bar
+fi
+
+# Start the daemon detached first: "eww open-many" without a daemon turns its
+# own process into the daemon, which then keeps the caller's terminal or pipe
+# (one daemon for all windows).
+if ! "$EWW" ping > /dev/null 2>&1; then
+    # GTK_OVERLAY_SCROLLING=0: classic scrollbars, always visible (theme picker
+    # grid); GTK3's default overlay ones only show up while scrolling
+    GTK_OVERLAY_SCROLLING=0 setsid -f "$EWW" daemon > /dev/null 2>&1 < /dev/null
+    for _ in $(seq 50); do
+        "$EWW" ping > /dev/null 2>&1 && break
+        sleep 0.1
+    done
+fi
+
+exec "$EWW" open-many "$@"

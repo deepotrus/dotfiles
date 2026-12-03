@@ -1,0 +1,10 @@
+#!/bin/bash
+# Start menu: rofi apps list with the startmenu.rasi theme, at the top left of
+# the primary monitor next to the eww bar. Hover selects, one click launches.
+# Used by the bar's Debian logo and by the Alt+F1 shortcut.
+#
+# -m takes the output name: rofi's numeric monitor ids differ from XFCE's.
+
+exec "$(dirname "$(readlink -f "$0")")/rofi-launch" -show drun -modi drun -theme startmenu \
+    -m "$(xrandr --query | awk '/ primary /{print $1}')" \
+    -hover-select -me-select-entry '' -me-accept-entry MousePrimary "$@"
