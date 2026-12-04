@@ -7,7 +7,7 @@
 # when missing, otherwise the styles do not compile and no window shows.
 #
 # Usage:
-#   eww-start              open notes and bar
+#   eww-start              open the bar
 #   eww-start bar          open only the given windows
 
 set -euo pipefail
@@ -27,7 +27,7 @@ if [ ! -e "$CONF_DIR/wal.scss" ]; then
 fi
 
 if [ $# -eq 0 ]; then
-    set -- notes bar
+    set -- bar
 fi
 
 # Start the daemon detached first: "eww open-many" without a daemon turns its

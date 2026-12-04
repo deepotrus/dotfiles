@@ -214,7 +214,7 @@ cmd_apply() {
 
     # eww: the styles import the pywal colours. "reload-css" (patched eww, see
     # eww-build/) restyles the open windows in place; plain "reload" would close
-    # and reopen them all (flicker, notes re-measuring their height). It is the
+    # and reopen them all (flicker). It is the
     # fallback for an eww built without the patch.
     if [ -x "$EWW" ] && "$EWW" ping > /dev/null 2>&1; then
         timeout 15 "$EWW" reload-css > /dev/null 2>&1 \

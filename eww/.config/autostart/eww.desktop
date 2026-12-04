@@ -2,8 +2,8 @@
 Encoding=UTF-8
 Version=0.9.4
 Type=Application
-Name=Eww (bar and sticky notes)
-Comment=eww bar on the left and sticky notes (bin/eww-start)
+Name=Eww (bar)
+Comment=eww bar on the left (bin/eww-start)
 Exec=sh -c "$HOME/.dotfiles/bin/eww-start"
 OnlyShowIn=XFCE;
 RunHook=0

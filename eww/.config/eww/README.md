@@ -8,12 +8,9 @@ Config for [eww](https://github.com/elkowar/eww) (built from `~/.clones/eww`, bi
 | File | Contents |
 |---|---|
 | `eww.yuck` | Includes the parts below |
-| `notes.yuck`, `_notes.scss` | Sticky notes (window `notes`) |
 | `bar.yuck`, `_bar.scss` | Vertical bar on the left of the primary monitor (window `bar`), popups `calendar`, `kbdmenu` |
 | `picker.yuck`, `_picker.scss` | Theme picker (window `picker`) |
 | `eww.scss` | Imports `wal` (pywal colours), tooltip/menu styles and the partials |
-| `scripts/notes.py` | Sticky notes: `list`, `new`, `edit <file>`, `delete <file>` |
-| `scripts/wal-colors.py` | Streams pywal colors to the notes (live, no reload) |
 | `scripts/wm.py` | Workspaces and windows (libwnck), window icons, hides tray apps |
 | `scripts/kbd-layout.py` | Keyboard layout: current group, `set N`, `next` |
 | `scripts/volume.sh`, `network.sh`, `bluetooth.sh` | Event listeners (pactl, nmcli, bluez) |
@@ -25,25 +22,14 @@ Config for [eww](https://github.com/elkowar/eww) (built from `~/.clones/eww`, bi
 
 ## Windows
 
-### `notes` — sticky notes
+Started at login by `~/.config/autostart/eww.desktop`, which runs
+`~/.dotfiles/bin/eww-start` (XFCE: Settings → Session and Startup → Application Autostart).
+The entry is part of this stow package (`eww/.config/autostart/`), so `stow eww` installs it
+on every machine. `eww-start` also creates the per-machine link `wal.scss` →
+`~/.cache/wal/colors.scss` that `eww.scss` imports (git-ignored).
 
-- Shown at the top right of monitor 0 (DP-0), below other windows, on all workspaces.
-- Each note is a text file in `~/.local/share/sticky-notes/*.txt`. The first line is the title,
-  the rest is the body. The widget re-reads the folder every 2 s.
-- **+ New note** creates a file and opens it in mousepad (set `NOTES_EDITOR` in the daemon's
-  environment to use another editor).
-- Click a note's text to edit it, click **×** to move it to `~/.local/share/sticky-notes/.trash/`.
-- Colors come from pywal (`~/.cache/wal/colors.json`) and change within ~1 s after `wal`
-  sets a new theme. The mapping (note = `color3`, text = background) is in
-  `scripts/wal-colors.py`, function `widget_colors()`.
-- Started at login, together with the bar, by `~/.config/autostart/eww.desktop`, which runs
-  `~/.dotfiles/bin/eww-start` (XFCE: Settings → Session and Startup → Application Autostart).
-  The entry is part of this stow package (`eww/.config/autostart/`), so `stow eww` installs it
-  on every machine. `eww-start` also creates the per-machine link `wal.scss` →
-  `~/.cache/wal/colors.scss` that `eww.scss` imports (git-ignored).
-- The note texts are per machine and never in the repo (`~/.local/share/sticky-notes/`).
-- picom: `~/.config/picom/picom.conf` has a rule for `name = 'Eww - notes'` that disables
-  background blur and rounded corners on this window.
+The sticky notes that used to live here are replaced by the task network (`~/notenet`,
+the bar's graph button).
 
 ### `bar` — vertical bar (replaces xfce4-panel)
 
@@ -101,8 +87,7 @@ repainted). `themesel apply --no-fade` switches without it.
    then `stow eww`.
 3. Packages used by the scripts: `gir1.2-wnck-3.0 python3-gi wmctrl xdotool pamixer jq
    imagemagick libnotify-bin`, and the font "JetBrainsMono Nerd Font Propo".
-4. `~/.dotfiles/bin/eww-start` (or log out and in): creates the `wal.scss` link, opens notes and
-   bar.
+4. `~/.dotfiles/bin/eww-start` (or log out and in): creates the `wal.scss` link, opens the bar.
 5. Retire the panel: `~/.dotfiles/bin/xfce-panel-off` (removes it from the session and quits it;
    `--undo` brings it back). Then restart eww once so its tray starts clean: stop the daemon by
    PID and run `eww-start` again.
@@ -131,17 +116,16 @@ Saving `eww.yuck` or `eww.scss` triggers a reload automatically.
 eww list-windows      # all windows defined in this config (open or not)
 eww active-windows    # windows that are open now, as "<id>: <name>"
 
-eww close notes       # close the sticky notes
-eww open notes        # reopen them
-eww open --toggle notes   # open if closed, close if open
+eww close calendar    # close a window
+eww open calendar     # open it
+eww open --toggle calendar   # open if closed, close if open
 eww close-all         # close all windows, keep the daemon running
 ```
 
 ### Inspecting variables
 
 ```sh
-eww get notes         # the notes as JSON
-eww get wal           # the current pywal colors used by the notes
+eww get tasks_open    # a variable (open tasks shown on the bar)
 eww state             # all variables of the open windows
 eww inspector         # GTK inspector, to debug CSS
 ```

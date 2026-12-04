@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""notenet-view - the notenet task network in a borderless popup (eww bar button).
+
+    notenet-view [--url URL]
+
+Opens a WebKit window named "notenet-view" next to the eww bar on the primary
+monitor, showing the local notenet server (default http://127.0.0.1:8737,
+service notenet-local, see ~/notenet). It stays open when another window
+gets the focus. It is closed by the × at the right of its top bar (the page
+sends the message "close" to the handler "notenet") or by running
+notenet-view again (toggle), so the bar button opens and closes it too.
+
+Frosted glass comes from picom (rule name = 'notenet-view' in picom.conf:
+window opacity, blur, corner-radius = the page's border radius). The page
+itself is opaque: a transparent WebKit view only repaints the parts that
+move and leaves the rest of the window empty. ?view=popup adds the border.
+
+Needs python3-gi and gir1.2-webkit2-4.1.
+NOTENET_VIEW_NO_FOCUS=1: do not take the keyboard focus (for screenshots).
+"""
+import json
+import os
+import sys
+
+# WebKitGTK's DMA-BUF renderer shows an empty page with the Nvidia driver
+# ("GBM-DRV error ... nv_common_gbm_create_device failed"); the older renderer works.
+os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+
+import gi  # noqa: E402
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+gi.require_version("WebKit2", "4.1")
+from gi.repository import Gdk, Gio, Gtk, WebKit2  # noqa: E402
+
+TITLE = "notenet-view"
+DEFAULT_URL = "http://127.0.0.1:8737"
+WIDTH = 980
+HEIGHT = 640
+BAR_GAP = 40          # eww bar (34 px) + 6 px, as the calendar and start menu
+
+OFFLINE_PAGE = """<body style="margin:0;height:100vh;display:flex;align-items:center;
+justify-content:center;background:rgba(20,20,20,0.85);color:#ddd;font:14px monospace">
+<div>notenet is not running on %s<br><br>systemctl --user start notenet-local</div></body>"""
+
+
+class View(Gtk.Application):
+    def __init__(self, url):
+        super().__init__(application_id="local.notenet.view",
+                         flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.url = url
+        self.window = None
+
+    def do_activate(self):
+        # a second "notenet-view" lands here in the first one: toggle = close
+        if self.window is not None:
+            self.quit()
+            return
+
+        window = Gtk.ApplicationWindow(application=self, title=TITLE)
+        window.set_decorated(False)
+        window.set_default_size(WIDTH, HEIGHT)
+        window.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        window.set_skip_taskbar_hint(True)      # not in the bar's window list
+        window.set_skip_pager_hint(True)
+        window.set_keep_above(True)
+        window.stick()                          # on all workspaces
+        if os.environ.get("NOTENET_VIEW_NO_FOCUS"):
+            window.set_accept_focus(False)
+            window.set_focus_on_map(False)
+
+        display = Gdk.Display.get_default()
+        geo = (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
+        height = min(HEIGHT, geo.height - 40)
+        window.resize(WIDTH, height)
+        window.move(geo.x + BAR_GAP, geo.y + (geo.height - height) // 2)
+
+        # window.webkit.messageHandlers.notenet.postMessage("close"): the page's ×
+        content = WebKit2.UserContentManager()
+        content.register_script_message_handler("notenet")
+        content.connect("script-message-received::notenet", lambda *_: self.quit())
+        web = WebKit2.WebView.new_with_user_content_manager(content)
+        web.set_background_color(self.background())   # no white flash while loading
+        web.connect("load-failed", self.on_load_failed)
+        web.connect("decide-policy", self.on_decide_policy)
+        web.load_uri(self.url + "/?view=popup")
+        window.add(web)
+        window.show_all()
+        self.window = window
+
+    @staticmethod
+    def background():
+        """pywal background colour, dark grey without pywal."""
+        color = Gdk.RGBA()
+        try:
+            cache = os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache"))
+            with open(os.path.join(cache, "wal", "colors.json")) as f:
+                color.parse(json.load(f)["special"]["background"])
+        except (OSError, ValueError, KeyError):
+            color.parse("#1c1b18")
+        return color
+
+    def on_decide_policy(self, _web, decision, kind):
+        """Links to other sites (in a task's description) open in the browser."""
+        if kind in (WebKit2.PolicyDecisionType.NAVIGATION_ACTION,
+                    WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION):
+            uri = decision.get_navigation_action().get_request().get_uri() or ""
+            if uri.startswith(("http://", "https://")) and not uri.startswith(self.url):
+                Gio.AppInfo.launch_default_for_uri(uri, None)
+                decision.ignore()
+                return True
+        return False
+
+    def on_load_failed(self, web, _event, uri, _error):
+        if uri.startswith(self.url):
+            web.load_html(OFFLINE_PAGE % self.url, None)
+        return True
+
+
+def main():
+    args = sys.argv[1:]
+    url = DEFAULT_URL
+    if args[:1] == ["--url"] and len(args) == 2:
+        url = args[1].rstrip("/")
+    elif args:
+        sys.exit(__doc__)
+    sys.exit(View(url).run([]))
+
+
+if __name__ == "__main__":
+    main()

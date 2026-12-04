@@ -1,11 +1,9 @@
 ; =============================================================================
 ; eww config: one daemon serves every window below.
-;   notes.yuck   sticky notes on the desktop (window "notes")
 ;   bar.yuck     vertical bar on the left of the primary monitor (window "bar")
 ;   picker.yuck  theme picker (window "picker", scripts/picker.sh)
-; Styles: eww.scss and its partials (_notes.scss, _bar.scss).
+; Styles: eww.scss and its partials (_bar.scss, _picker.scss).
 ; =============================================================================
 
-(include "notes.yuck")
 (include "bar.yuck")
 (include "picker.yuck")
