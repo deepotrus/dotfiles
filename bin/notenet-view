@@ -6,9 +6,15 @@
 Opens a WebKit window named "notenet-view" next to the eww bar on the primary
 monitor, showing the local notenet server (default http://127.0.0.1:8737,
 service notenet-local, see ~/notenet). It stays open when another window
-gets the focus. It is closed by the × at the right of its top bar (the page
-sends the message "close" to the handler "notenet") or by running
-notenet-view again (toggle), so the bar button opens and closes it too.
+gets the focus. It is closed by the × at the right of its top bar or by
+running notenet-view again (toggle), so the bar button opens and closes it too.
+
+Messages from the page (window.webkit.messageHandlers.notenet.postMessage, text):
+  "close"                                   the ×
+  {"action": "export", "name", "text"}      the panel's Export: the text is
+        written to the download folder (xdg-user-dir DOWNLOAD, else ~/Downloads)
+        as notenet-<name>.txt, replacing an older export of the same name, and
+        copied to the clipboard; the page is told the path (notenetExported).
 
 Frosted glass comes from picom (rule name = 'notenet-view' in picom.conf:
 window opacity, blur, corner-radius = the page's border radius). The page
@@ -20,6 +26,7 @@ NOTENET_VIEW_NO_FOCUS=1: do not take the keyboard focus (for screenshots).
 """
 import json
 import os
+import re
 import sys
 
 # WebKitGTK's DMA-BUF renderer shows an empty page with the Nvidia driver
@@ -31,7 +38,7 @@ import gi  # noqa: E402
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
-from gi.repository import Gdk, Gio, Gtk, WebKit2  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2  # noqa: E402
 
 TITLE = "notenet-view"
 DEFAULT_URL = "http://127.0.0.1:8737"
@@ -42,6 +49,29 @@ BAR_GAP = 40          # eww bar (34 px) + 6 px, as the calendar and start menu
 OFFLINE_PAGE = """<body style="margin:0;height:100vh;display:flex;align-items:center;
 justify-content:center;background:rgba(20,20,20,0.85);color:#ddd;font:14px monospace">
 <div>notenet is not running on %s<br><br>systemctl --user start notenet-local</div></body>"""
+
+
+def export_file_name(name):
+    """A file name for an export, whatever the page sent: no folders, no control
+    characters, always notenet-....txt, at most 80 characters before .txt."""
+    name = os.path.basename(str(name).replace("\\", "/"))
+    name = re.sub(r"[\x00-\x1f\x7f/]", "_", name).strip(" .")
+    if name.lower().endswith(".txt"):
+        name = name[:-4]
+    if not name.startswith("notenet-"):
+        name = "notenet-" + name
+    if name == "notenet-":
+        name = "notenet-task"
+    return name[:80].rstrip(" .") + ".txt"
+
+
+def write_export(folder, name, text):
+    """Write the export into folder; returns the path."""
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, export_file_name(name))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
 
 
 class View(Gtk.Application):
@@ -78,8 +108,9 @@ class View(Gtk.Application):
         # window.webkit.messageHandlers.notenet.postMessage("close"): the page's ×
         content = WebKit2.UserContentManager()
         content.register_script_message_handler("notenet")
-        content.connect("script-message-received::notenet", lambda *_: self.quit())
+        content.connect("script-message-received::notenet", self.on_message)
         web = WebKit2.WebView.new_with_user_content_manager(content)
+        self.web = web
         web.set_background_color(self.background())   # no white flash while loading
         web.connect("load-failed", self.on_load_failed)
         web.connect("decide-policy", self.on_decide_policy)
@@ -99,6 +130,46 @@ class View(Gtk.Application):
         except (OSError, ValueError, KeyError):
             color.parse("#1c1b18")
         return color
+
+    def on_message(self, _manager, result):
+        """A message from the page, see the top of this file."""
+        try:
+            message = result.get_js_value().to_string()
+        except (AttributeError, TypeError):
+            return
+        if message == "close":
+            return self.quit()
+        try:
+            data = json.loads(message)
+        except ValueError:
+            return
+        if isinstance(data, dict) and data.get("action") == "export":
+            self.export(data.get("name", ""), data.get("text", ""))
+
+    @staticmethod
+    def export_folder():
+        return (GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+                or os.path.expanduser("~/Downloads"))
+
+    @staticmethod
+    def copy_text(text):
+        clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        clipboard.set_text(text, -1)
+        clipboard.store()               # kept by the clipboard manager after the popup closes
+
+    def export(self, name, text):
+        path, error = "", None
+        try:
+            if not isinstance(text, str) or not text:
+                raise ValueError("nothing to export")
+            path = write_export(self.export_folder(), name, text)
+            self.copy_text(text)
+        except (OSError, ValueError) as err:
+            error = str(err)
+        home = os.path.expanduser("~")
+        shown = "~" + path[len(home):] if path.startswith(home + os.sep) else path
+        script = "notenetExported(%s, %s)" % (json.dumps(shown), json.dumps(error))
+        self.web.evaluate_javascript(script, -1, None, None, None, None)
 
     def on_decide_policy(self, _web, decision, kind):
         """Links to other sites (in a task's description) open in the browser."""

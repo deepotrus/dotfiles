@@ -41,7 +41,8 @@ clear). Frosted glass: picom rule `name = 'Eww - bar'`. Top to bottom:
 - **Palette**: theme picker (also Super+T).
 - **Graph**: task network popup (`bin/notenet-view`, a WebKit window showing the local
   notenet server (`~/notenet`) `http://127.0.0.1:8737`). It stays open when another window gets the focus;
-  the × in its top bar or a second click on the bar button closes it. Needs
+  the × in its top bar or a second click on the bar button closes it. The panel's
+  **Export** writes `notenet-<task>.txt` to the download folder and copies it to the clipboard. Needs
   `gir1.2-webkit2-4.1` and the `notenet-local` user service from `~/notenet`. picom rule
   `name = 'notenet-view'` (opacity, blur).
   The number under the icon is the open tasks of the project selected in the popup
