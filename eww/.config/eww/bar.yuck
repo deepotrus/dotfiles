@@ -92,6 +92,16 @@
               :onmiddleclick "wmctrl -i -c ${w.id}"
         (image :path {w.icon} :image-width 18 :image-height 18)))))
 
+; Pin: bar over fullscreen windows (on) or covered by them (off, default).
+; scripts/bar-top.sh sets the window state and this variable.
+(defvar bar_on_top false)
+
+(defwidget bar-pin []
+  (button :class "pin ${bar_on_top ? 'on' : ''}"
+          :tooltip {bar_on_top ? "Bar stays over fullscreen windows" : "Fullscreen windows cover the bar"}
+          :onclick "~/.config/eww/scripts/bar-top.sh toggle"
+    {bar_on_top ? "󰐃" : "󰐄"}))
+
 (defwidget bar-tray []
   (systray :class "tray" :orientation "v" :icon-size 16 :spacing 6 :space-evenly false))
 
@@ -152,6 +162,7 @@
       (bar-workspaces))
     (bar-windows)
     (box :class "bar-bottom" :orientation "v" :space-evenly false :spacing 2 :valign "end"
+      (bar-pin)
       (bar-tray)
       (bar-volume)
       (bar-bluetooth)

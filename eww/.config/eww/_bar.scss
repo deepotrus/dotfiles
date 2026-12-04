@@ -28,13 +28,13 @@ window.bar {
 }
 
 // Shared look of the clickable items: full width minus 4 px each side
-.launcher, .themes, .tasks, .win, .kbd, .volume, .bluetooth, .network, .clock {
+.launcher, .themes, .tasks, .win, .pin, .kbd, .volume, .bluetooth, .network, .clock {
   margin: 0 4px;
   padding: 3px 0;
   border-radius: 6px;
 }
 
-.launcher:hover, .themes:hover, .tasks:hover, .win:hover, .kbd:hover, .volume:hover, .bluetooth:hover, .network:hover, .clock:hover {
+.launcher:hover, .themes:hover, .tasks:hover, .win:hover, .pin:hover, .kbd:hover, .volume:hover, .bluetooth:hover, .network:hover, .clock:hover {
   background-color: $bar-hover;
 }
 
@@ -84,6 +84,16 @@ window.bar {
 
 .themes, .tasks {
   font-size: 15px;
+  color: $bar-accent;
+}
+
+// pin (bar over fullscreen windows): faint when off
+.pin {
+  font-size: 13px;
+  color: $bar-dim;
+}
+
+.pin.on {
   color: $bar-accent;
 }
 

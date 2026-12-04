@@ -47,4 +47,9 @@ if ! "$EWW" ping > /dev/null 2>&1; then
     done
 fi
 
-exec "$EWW" open-many "$@"
+"$EWW" open-many "$@"
+
+# A new bar window is always "on top"; set the mode chosen with the pin button
+case " $* " in
+    *" bar "*) "$CONF_DIR/scripts/bar-top.sh" apply ;;
+esac

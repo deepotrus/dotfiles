@@ -17,6 +17,7 @@ Config for [eww](https://github.com/elkowar/eww) (built from `~/.clones/eww`, bi
 | `scripts/clock.py` | Analog clock face as SVG, one per minute |
 | `scripts/picker.sh` | Theme picker data and actions on top of `bin/themesel` |
 | `scripts/popup.sh` | Opens/closes the calendar and the layout menu (bar buttons) |
+| `scripts/bar-top.sh` | Pin button: bar over or under fullscreen windows |
 | `scripts/popup-watch.py` | Closes a popup (picker, calendar, layout menu) on a click outside it |
 | `scripts/choose-image.py` | File dialog of the picker's **+ Add** |
 
@@ -51,6 +52,12 @@ clear). Frosted glass: picom rule `name = 'Eww - bar'`. Top to bottom:
 - **Workspaces**: click to switch, scroll to move.
 - **Windows of the current workspace**: click focuses, click on the active one minimises,
   middle click closes. Apps with a tray icon (Telegram) are left out.
+- **Pin**: off (default), a fullscreen window covers the bar; on, the bar stays over
+  fullscreen windows and covers their left 34 px (xfwm4 gives a fullscreen window the whole
+  monitor, the bar's reserved space only counts for maximized windows). The mode is the bar
+  window's `_NET_WM_STATE_ABOVE`, set by `bar-top.sh`, remembered in
+  `~/.local/state/eww/bar-on-top` and set again by `eww-start`. After `eww reload` or
+  `eww open bar` by hand, run `scripts/bar-top.sh apply`.
 - **Tray** (StatusNotifierItem): eww owns `org.kde.StatusNotifierWatcher` once the panel is
   gone. Blueman's own tray icon is off (`gsettings set org.blueman.general plugin-list
   "['!StatusIcon']"`, per machine).
