@@ -36,7 +36,11 @@ fi
 if ! "$EWW" ping > /dev/null 2>&1; then
     # GTK_OVERLAY_SCROLLING=0: classic scrollbars, always visible (theme picker
     # grid); GTK3's default overlay ones only show up while scrolling
-    GTK_OVERLAY_SCROLLING=0 setsid -f "$EWW" daemon > /dev/null 2>&1 < /dev/null
+    # PATH: the widgets run "eww update/close/open" on clicks; a session started
+    # by the display manager has no ~/.cargo/bin, and those commands then fail
+    # silently ("eww: not found": close button, calendar, layout menu)
+    PATH="$(dirname "$EWW"):$PATH" GTK_OVERLAY_SCROLLING=0 \
+        setsid -f "$EWW" daemon > /dev/null 2>&1 < /dev/null
     for _ in $(seq 50); do
         "$EWW" ping > /dev/null 2>&1 && break
         sleep 0.1

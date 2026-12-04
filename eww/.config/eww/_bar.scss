@@ -28,13 +28,13 @@ window.bar {
 }
 
 // Shared look of the clickable items: full width minus 4 px each side
-.launcher, .themes, .win, .kbd, .volume, .bluetooth, .network, .clock {
+.launcher, .themes, .tasks, .win, .kbd, .volume, .bluetooth, .network, .clock {
   margin: 0 4px;
   padding: 3px 0;
   border-radius: 6px;
 }
 
-.launcher:hover, .themes:hover, .win:hover, .kbd:hover, .volume:hover, .bluetooth:hover, .network:hover, .clock:hover {
+.launcher:hover, .themes:hover, .tasks:hover, .win:hover, .kbd:hover, .volume:hover, .bluetooth:hover, .network:hover, .clock:hover {
   background-color: $bar-hover;
 }
 
@@ -82,9 +82,15 @@ window.bar {
   font-weight: bold;
 }
 
-.themes {
+.themes, .tasks {
   font-size: 15px;
   color: $bar-accent;
+}
+
+// open tasks under the icon (as .volume-num)
+.tasks-num {
+  font-size: 9px;
+  color: $bar-dim;
 }
 
 .volume-icon, .network, .bluetooth {

@@ -19,6 +19,8 @@ Config for [eww](https://github.com/elkowar/eww) (built from `~/.clones/eww`, bi
 | `scripts/volume.sh`, `network.sh`, `bluetooth.sh` | Event listeners (pactl, nmcli, bluez) |
 | `scripts/clock.py` | Analog clock face as SVG, one per minute |
 | `scripts/picker.sh` | Theme picker data and actions on top of `bin/themesel` |
+| `scripts/popup.sh` | Opens/closes the calendar and the layout menu (bar buttons) |
+| `scripts/popup-watch.py` | Closes a popup (picker, calendar, layout menu) on a click outside it |
 | `scripts/choose-image.py` | File dialog of the picker's **+ Add** |
 
 ## Windows
@@ -51,6 +53,14 @@ clear). Frosted glass: picom rule `name = 'Eww - bar'`. Top to bottom:
 - **Debian logo**: start menu (rofi, theme `startmenu.rasi`, hover + single click); right
   click: SSH launcher.
 - **Palette**: theme picker (also Super+T).
+- **Graph**: task network popup (`bin/notenet-view`, a WebKit window showing the local
+  notenet server (`~/notenet`) `http://127.0.0.1:8737`). It stays open when another window gets the focus;
+  the × in its top bar or a second click on the bar button closes it. Needs
+  `gir1.2-webkit2-4.1` and the `notenet-local` user service from `~/notenet`. picom rule
+  `name = 'notenet-view'` (opacity, blur).
+  The number under the icon is the open tasks of the project selected in the popup
+  (`scripts/notenet-count.sh`, every 10 s; nothing when 0 or the service is down; needs `jq`).
+  Links in a task's description open in the browser.
 - **Workspaces**: click to switch, scroll to move.
 - **Windows of the current workspace**: click focuses, click on the active one minimises,
   middle click closes. Apps with a tray icon (Telegram) are left out.
@@ -65,6 +75,8 @@ clear). Frosted glass: picom rule `name = 'Eww - bar'`. Top to bottom:
 
 Opened by the bar's palette button or Super+T (`picker.sh toggle`, shortcut in the tracked
 `xfce4-keyboard-shortcuts.xml`). Fixed size: 3×3 thumbnails, the rest scrolls.
+Closed by its ×, by the bar button or Super+T, and by a click anywhere outside it
+(`popup-watch.py`, started by `picker.sh` on open).
 
 - **Dark / Light** tabs; the current theme has an accent frame.
 - Hover: palette of that wallpaper in the strip below (pywal's cached scheme, the same one

@@ -12,6 +12,8 @@
 #                               reopen the picker on that mode
 #   picker.sh palettes <mode>   compute missing palettes (runs in the background)
 #
+# A click outside the open picker closes it (popup-watch.py, started on open).
+#
 # Data for the window (eww variables, set with "eww update"):
 #   picker_mode      "dark" | "light"
 #   picker_rows      wallpapers in rows of 3: [[{id, path, thumb, current}, ...], ...]
@@ -37,6 +39,21 @@ COLUMNS=3
 
 eww_cmd() {
     "$EWW" "$@"
+}
+
+# Open the window and start the watcher that closes it on a click outside.
+open_picker() {
+    eww_cmd open picker
+    setsid -f "$(dirname "$0")/popup-watch.py" picker > /dev/null 2>&1
+}
+
+# True when the watcher closed the picker less than a second ago: the click
+# that closed it was on the bar's own button, which must not reopen it.
+just_closed() {
+    local stamp now
+    stamp="$(cat "$CACHE/eww-popups/picker-closed" 2> /dev/null)"
+    now="$(date +%s%3N)"
+    [[ "$stamp" =~ ^[0-9]+$ ]] && [ $((now - stamp)) -lt 1000 ]
 }
 
 current_mode() {
@@ -118,14 +135,14 @@ palettes() {
 case "${1:-}" in
     open)
         fill "${2:-$(current_mode)}"
-        eww_cmd open picker
+        open_picker
         ;;
     toggle)
         if eww_cmd active-windows 2> /dev/null | grep -q '^picker:'; then
             eww_cmd close picker
-        else
+        elif ! just_closed; then
             fill "$(current_mode)"
-            eww_cmd open picker
+            open_picker
         fi
         ;;
     mode)

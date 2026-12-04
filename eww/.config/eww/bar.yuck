@@ -56,6 +56,20 @@
           :onclick "~/.config/eww/scripts/picker.sh toggle"
     "󰏘"))
 
+; Task network (notenet, ~/notenet): popup next to the bar; closed by its own ×
+; or by clicking here again (it stays open when it loses the focus).
+; Under the icon: open tasks of the project selected in the popup (nothing when 0
+; or when the notenet service is not running).
+(defpoll tasks_open :interval "10s" :initial ""
+  "~/.config/eww/scripts/notenet-count.sh")
+
+(defwidget bar-tasks []
+  (button :class "tasks" :tooltip "Tasks"
+          :onclick "setsid -f ~/.dotfiles/bin/notenet-view"
+    (box :orientation "v" :space-evenly false
+      (label :text "󱁉")
+      (label :class "tasks-num" :visible {tasks_open != ""} :text tasks_open))))
+
 ; Workspaces: current = long accent pill, occupied = dot, empty = faint dot.
 ; Click to switch, scroll anywhere on them to cycle.
 (defwidget bar-workspaces []
@@ -84,7 +98,7 @@
 ; Keyboard layout: click opens a small menu to pick the layout (window kbdmenu)
 (defwidget bar-kbd []
   (button :class "kbd" :tooltip "Keyboard layout"
-          :onclick "eww open --toggle kbdmenu"
+          :onclick "~/.config/eww/scripts/popup.sh toggle kbdmenu"
     {kbd.current}))
 
 (defwidget kbd-menu []
@@ -126,7 +140,7 @@
 ; the calendar
 (defwidget bar-clock []
   (button :class "clock" :tooltip clock_date
-          :onclick "eww open --toggle calendar"
+          :onclick "~/.config/eww/scripts/popup.sh toggle calendar"
     (image :path clock_svg :image-width 24 :image-height 24)))
 
 (defwidget bar []
@@ -134,6 +148,7 @@
     (box :class "bar-top" :orientation "v" :space-evenly false :spacing 10 :valign "start"
       (bar-launcher)
       (bar-themes)
+      (bar-tasks)
       (bar-workspaces))
     (bar-windows)
     (box :class "bar-bottom" :orientation "v" :space-evenly false :spacing 2 :valign "end"
