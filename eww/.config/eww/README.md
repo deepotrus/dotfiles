@@ -42,10 +42,15 @@ clear). Frosted glass: picom rule `name = 'Eww - bar'`. Top to bottom:
 - **Palette**: theme picker (also Super+T).
 - **Graph**: task network popup (`bin/notenet-view`, a WebKit window showing the local
   notenet server (`~/notenet`) `http://127.0.0.1:8737`). It stays open when another window gets the focus;
-  the × in its top bar or a second click on the bar button closes it. The panel's
+  the × in its top bar or a second click on the bar button closes it. A task card's
   **Export** writes `notenet-<task>.txt` to the download folder and copies it to the clipboard. Needs
   `gir1.2-webkit2-4.1` and the `notenet-local` user service from `~/notenet`. picom rule
   `name = 'notenet-view'` (opacity, blur).
+  Size: 980x640, or per machine the one in `~/.config/notenet-view/size` (not in the
+  dotfiles): one line `WIDTHxHEIGHT`, in pixels or as a share of the primary monitor, e.g.
+  `mkdir -p ~/.config/notenet-view && echo 1600x1000 > ~/.config/notenet-view/size`
+  (also `60%x80%`, `1600x80%`). It is kept inside the monitor; close and reopen the popup
+  to take a new size.
   The number under the icon is the open tasks of the project selected in the popup
   (`scripts/notenet-count.sh`, every 10 s; nothing when 0 or the service is down; needs `jq`).
   Links in a task's description open in the browser.
@@ -102,6 +107,36 @@ repainted). `themesel apply --no-fade` switches without it.
 6. Blueman tray icon off: `gsettings set org.blueman.general plugin-list "['!StatusIcon']"`.
 7. Telegram: point it once at `~/.cache/walogram/wal.tdesktop-theme` (see the main README).
 8. New themes need `themegen` set up (`themegen/README.md`).
+9. Task network (the bar's graph button), see [notenet](#notenet-task-network) below.
+
+### notenet (task network)
+
+notenet is not part of the dotfiles and has no git remote: the code is the folder
+`note.omnistat.space` on the VPS (the hub). Without it the bar works, the graph button
+opens an empty popup and shows no count.
+
+1. Copy the folder from the VPS to `~/notenet` (the service unit expects this path), e.g.
+   `rsync -a --exclude __pycache__ --exclude '*.db' <vps>:note.omnistat.space/ ~/notenet/`.
+   Check: `cd ~/notenet && python3 tests/run.py` (last line `SUMMARY: N passed, 0 failed`).
+2. Package for the popup: `gir1.2-webkit2-4.1` (`python3-gi` and `jq` are in step 3 above).
+3. Local service, started at every login:
+   ```sh
+   mkdir -p ~/.config/systemd/user
+   ln -s ~/notenet/deploy/notenet-local.service ~/.config/systemd/user/
+   systemctl --user daemon-reload && systemctl --user enable --now notenet-local
+   curl -s http://127.0.0.1:8737/api/summary     # answers with JSON
+   ```
+   The database starts empty (`~/.local/share/notenet/notenet.db`).
+4. Link the PC to the hub, to get the tasks and sync them:
+   - on the VPS: `bin/notenet token add <name of this PC>` (the token is shown once);
+   - on the PC, in a real terminal: `~/notenet/bin/notenet link https://note.omnistat.space`
+     and paste the token. Without a terminal (a script, Claude Code's `!`) it cannot ask and
+     stops with "no token given".
+5. Check: `~/notenet/bin/notenet sync` (prints sent / received), `~/notenet/bin/notenet list`
+   (the tree), `eww get tasks_open` (open tasks of the selected project). It then syncs every
+   15 s on its own; address and token are in `~/.config/notenet/hub.conf` (mode 600).
+
+Log: `journalctl --user -u notenet-local`. More in `~/notenet/README.md`.
 
 ## Commands
 

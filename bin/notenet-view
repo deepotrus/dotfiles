@@ -11,7 +11,7 @@ running notenet-view again (toggle), so the bar button opens and closes it too.
 
 Messages from the page (window.webkit.messageHandlers.notenet.postMessage, text):
   "close"                                   the ×
-  {"action": "export", "name", "text"}      the panel's Export: the text is
+  {"action": "export", "name", "text"}      a card's Export: the text is
         written to the download folder (xdg-user-dir DOWNLOAD, else ~/Downloads)
         as notenet-<name>.txt, replacing an older export of the same name, and
         copied to the clipboard; the page is told the path (notenetExported).
@@ -20,6 +20,12 @@ Frosted glass comes from picom (rule name = 'notenet-view' in picom.conf:
 window opacity, blur, corner-radius = the page's border radius). The page
 itself is opaque: a transparent WebKit view only repaints the parts that
 move and leaves the rest of the window empty. ?view=popup adds the border.
+
+Size: 980x640, or the one in ~/.config/notenet-view/size (per machine, not in
+the dotfiles): one line WIDTHxHEIGHT, each value in pixels or as a share of the
+primary monitor, e.g. "1600x1000", "60%x80%", "1600x80%". Lines starting with #
+are ignored. It is kept inside the monitor; a line that cannot be read gives
+the default size. Read when the popup opens.
 
 Needs python3-gi and gir1.2-webkit2-4.1.
 NOTENET_VIEW_NO_FOCUS=1: do not take the keyboard focus (for screenshots).
@@ -44,7 +50,11 @@ TITLE = "notenet-view"
 DEFAULT_URL = "http://127.0.0.1:8737"
 WIDTH = 980
 HEIGHT = 640
+MIN_WIDTH = 480
+MIN_HEIGHT = 320
 BAR_GAP = 40          # eww bar (34 px) + 6 px, as the calendar and start menu
+SIZE_FILE = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+                         "notenet-view", "size")
 
 OFFLINE_PAGE = """<body style="margin:0;height:100vh;display:flex;align-items:center;
 justify-content:center;background:rgba(20,20,20,0.85);color:#ddd;font:14px monospace">
@@ -74,6 +84,38 @@ def write_export(folder, name, text):
     return path
 
 
+def parse_size(text, monitor_width, monitor_height):
+    """(width, height) from "WIDTHxHEIGHT" (pixels or N%), None when it is not one."""
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)(%?)\s*[xX]\s*(\d+(?:\.\d+)?)(%?)\s*", text)
+    if not match:
+        return None
+    w, w_pct, h, h_pct = match.groups()
+    width = float(w) * monitor_width / 100 if w_pct else float(w)
+    height = float(h) * monitor_height / 100 if h_pct else float(h)
+    return int(width), int(height)
+
+
+def read_size(monitor_width, monitor_height, path=SIZE_FILE):
+    """Size of the popup: SIZE_FILE or the default, kept inside the monitor."""
+    size = (WIDTH, HEIGHT)
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = [ln.strip() for ln in f if ln.strip() and not ln.lstrip().startswith("#")]
+    except (OSError, UnicodeDecodeError):
+        lines = []
+    if lines:
+        parsed = parse_size(lines[0], monitor_width, monitor_height)
+        if parsed:
+            size = parsed
+        else:
+            print(f'notenet-view: bad size "{lines[0]}" in {path}, using {WIDTH}x{HEIGHT}',
+                  file=sys.stderr)
+    max_width = max(MIN_WIDTH, monitor_width - BAR_GAP - 6)
+    max_height = max(MIN_HEIGHT, monitor_height - 40)
+    return (min(max(size[0], MIN_WIDTH), max_width),
+            min(max(size[1], MIN_HEIGHT), max_height))
+
+
 class View(Gtk.Application):
     def __init__(self, url):
         super().__init__(application_id="local.notenet.view",
@@ -89,7 +131,6 @@ class View(Gtk.Application):
 
         window = Gtk.ApplicationWindow(application=self, title=TITLE)
         window.set_decorated(False)
-        window.set_default_size(WIDTH, HEIGHT)
         window.set_type_hint(Gdk.WindowTypeHint.DIALOG)
         window.set_skip_taskbar_hint(True)      # not in the bar's window list
         window.set_skip_pager_hint(True)
@@ -101,8 +142,9 @@ class View(Gtk.Application):
 
         display = Gdk.Display.get_default()
         geo = (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
-        height = min(HEIGHT, geo.height - 40)
-        window.resize(WIDTH, height)
+        width, height = read_size(geo.width, geo.height)
+        window.set_default_size(width, height)
+        window.resize(width, height)
         window.move(geo.x + BAR_GAP, geo.y + (geo.height - height) // 2)
 
         # window.webkit.messageHandlers.notenet.postMessage("close"): the page's ×
